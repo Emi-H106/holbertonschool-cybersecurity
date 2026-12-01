@@ -1,6 +1,8 @@
 #!/bin/bash
 # Extract and compare declared and observed versions.
 
+TARGET="http://legacy.otono.example"
+
 declared=$(tr -d '\r' < declared-response.txt |
     sed -nE 's/^Server: [^/]+\/([0-9.]+).*$/\1/Ip' |
     head -n 1)
