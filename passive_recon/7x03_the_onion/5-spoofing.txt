@@ -32,4 +32,4 @@
 # misrepresents the actual backend technology.
 #
 # Lying header value: nginx/1.25.3
-# Actual technology: Apache
+# Actual technology: Apache/2.2.15
