@@ -23,8 +23,7 @@
 # - Both 404 responses contain the following server signature:
 #   Apache/2.2.15 (CentOS) Server at legacy.otono.example Port 80
 #
-# Contradiction:
-# The Server header announces nginx/1.25.3, but two requests
+# Contradiction: the Server header announces nginx/1.25.3, but two requests
 # for missing pages expose an Apache/2.2.15 signature.
 # The Apache-style inode-size-mtime ETag and the Apache 2.2
 # HTML 2.0 DOCTYPE error page provide additional evidence
