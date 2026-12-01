@@ -1,4 +1,3 @@
-
 #!/bin/bash
 # Identify a reverse proxy using behavioural evidence.
 
