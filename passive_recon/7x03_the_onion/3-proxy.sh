@@ -7,7 +7,7 @@ probe() {
     sleep 1
     curl -sS --connect-timeout 2 --max-time 3 \
         -i -X "$1" \
-        -w '\nTTFB:%{time_starttransfer}\n' \
+        -w '\nTTFB:%{time_starttransfer}\nHTTP_CODE:%{http_code}\n' \
         "$BASE$2"
 }
 
@@ -15,7 +15,6 @@ header() {
     printf '%s\n' "$1" |
         tr -d '\r' |
         awk -v key="$2" '
-            BEGIN { IGNORECASE=1 }
             tolower($1) == tolower(key ":") {
                 sub(/^[^:]+:[[:space:]]*/, "")
                 print
@@ -25,7 +24,9 @@ header() {
 }
 
 status() {
-    printf '%s\n' "$1" | awk 'NR == 1 {print $2}'
+    printf '%s\n' "$1" |
+        sed -n 's/^HTTP_CODE://p' |
+        tail -n 1
 }
 
 body() {
@@ -79,6 +80,7 @@ awk -v g="$get_time" -v t="$trace_time" \
 
 signal=""
 
+# Compare error-response provenance.
 if [[ "$trace_code" == 4* &&
       "$error_code" == 4* &&
       "$trace_type" == text/html* &&
@@ -89,6 +91,7 @@ if [[ "$trace_code" == 4* &&
 
     signal="error-page-provenance"
 
+# Check for inconsistent HTTP method handling.
 elif [[ "$options_code" == 2* &&
         "$trace_code" == 405 ]] &&
     header "$options" Allow |
@@ -97,6 +100,7 @@ elif [[ "$options_code" == 2* &&
     signal="trace-method-discrepancy"
 fi
 
+# Validate the detected software and version.
 if [[ ! "$proxy" =~ ^[[:alnum:]][[:alnum:]_.+-]*/[0-9][[:alnum:]_.+-]*$ ||
       -z "$signal" ]]; then
     printf 'Insufficient proxy evidence.\n' >&2
