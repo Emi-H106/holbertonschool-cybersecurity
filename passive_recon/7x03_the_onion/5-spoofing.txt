@@ -5,6 +5,8 @@
 # - Default error pages contain an nginx signature.
 # - Static file ETags typically use the mtime-size format.
 # - nginx does not normally use the Apache inode-size-mtime format.
+# - Default nginx error pages do not use the Apache 2.2
+#   HTML 2.0 DOCTYPE error page format.
 #
 # Observed behaviour:
 # - GET / returns Server: nginx/1.25.3.
@@ -15,14 +17,18 @@
 # - FOO / returns a different 405 error format.
 # - GET /nonexistent-test-page returns an Apache-style 404 page.
 # - GET /missing-verification-page reproduces the same result.
-# - Both 404 responses contain the following signature:
+# - Both responses contain an Apache 2.2 HTML 2.0 DOCTYPE error page.
+# - The exact DOCTYPE is:
+#   <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+# - Both 404 responses contain the following server signature:
 #   Apache/2.2.15 (CentOS) Server at legacy.otono.example Port 80
 #
 # Contradiction:
 # The Server header announces nginx/1.25.3, but two requests
 # for missing pages expose an Apache/2.2.15 signature.
-# The Apache-style inode-size-mtime ETag provides additional
-# evidence that contradicts the declared nginx technology.
+# The Apache-style inode-size-mtime ETag and the Apache 2.2
+# HTML 2.0 DOCTYPE error page provide additional evidence
+# that contradicts the declared nginx technology.
 # These observations strongly indicate that the Server header
 # misrepresents the actual backend technology.
 #
