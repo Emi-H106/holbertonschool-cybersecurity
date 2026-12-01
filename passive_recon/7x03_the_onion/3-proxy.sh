@@ -1,5 +1,6 @@
+
 #!/bin/bash
-# Identify a reverse proxy through behavioural evidence.
+# Identify a reverse proxy using behavioural evidence.
 
 set -euo pipefail
 
@@ -14,7 +15,7 @@ probe() {
 
     sleep 1
 
-    curl -sS --connect-timeout 5 --max-time 10 \
+    curl -sS --connect-timeout 3 --max-time 5 \
         -X "$method" \
         -D "$TMP/$name.headers" \
         -o "$TMP/$name.body" \
@@ -37,82 +38,59 @@ status() {
     awk '{print $1}' "$TMP/$1.metrics"
 }
 
-ttfb() {
-    awk '{print $2}' "$TMP/$1.metrics"
-}
-
-# Collect method and error-page evidence.
 probe GET "/" get
 probe OPTIONS "/" options
 probe TRACE "/" trace
 probe GET "/nonexistent-test-page" error
 probe GET "/static/css/bootstrap.min.css" static
 
-# Repeat timing measurements.
-for i in 1 2 3; do
-    probe GET "/" "page_$i"
-    probe GET "/static/css/bootstrap.min.css" "css_$i"
-done
-
-page_avg=$(awk '{sum += $2} END {print sum/NR}' \
-    "$TMP"/page_*.metrics)
-
-css_avg=$(awk '{sum += $2} END {print sum/NR}' \
-    "$TMP"/css_*.metrics)
-
-# Evaluate collected responses.
 get_code=$(status get)
 options_code=$(status options)
 trace_code=$(status trace)
 error_code=$(status error)
 
+proxy=$(header trace Server)
+software=${proxy%%/*}
+
 trace_type=$(header trace Content-Type)
 error_type=$(header error Content-Type)
 
-trace_conn=$(header trace Connection)
-error_conn=$(header error Connection)
+# Compare response timings.
+awk '{print FILENAME ": TTFB=" $2 "s"}' \
+    "$TMP"/*.metrics >&2
 
-proxy=$(header trace Server)
-get_server=$(header get Server)
-error_server=$(header error Server)
+awk 'FNR == 1 {t[FILENAME] = $2}
+    END {
+        for (f in t)
+            for (g in t)
+                if (f < g)
+                    printf "%s vs %s: %.6fs\n",
+                        f, g, t[f] - t[g]
+    }' "$TMP"/*.metrics >&2
 
-software=${proxy%%/*}
-
-# Diagnostics go to stderr.
-printf 'GET: %s\n' "$get_code" >&2
-printf 'OPTIONS: %s\n' "$options_code" >&2
-printf 'TRACE: %s\n' "$trace_code" >&2
-printf 'Missing page: %s\n' "$error_code" >&2
-printf 'TRACE content type: %s\n' "$trace_type" >&2
-printf '404 content type: %s\n' "$error_type" >&2
-printf 'TRACE connection: %s\n' "$trace_conn" >&2
-printf '404 connection: %s\n' "$error_conn" >&2
-printf 'Average page TTFB: %ss\n' "$page_avg" >&2
-printf 'Average CSS TTFB: %ss\n' "$css_avg" >&2
+printf 'GET=%s OPTIONS=%s TRACE=%s ERROR=%s\n' \
+    "$get_code" "$options_code" \
+    "$trace_code" "$error_code" >&2
 
 signal=""
 
-# Confirm distinct error-page provenance.
-if [[ "$get_code" == "200" &&
-      "$options_code" == "200" &&
-      "$trace_code" == "405" &&
-      "$error_code" == "404" &&
+# Compare the provenance of the two error responses.
+if [[ "$get_code" == 200 &&
+      "$options_code" == 200 &&
+      "$trace_code" == 405 &&
+      "$error_code" == 404 &&
       "$trace_type" == text/html* &&
       "$error_type" == text/plain* &&
-      "$trace_conn" == "close" &&
-      "$error_conn" == "keep-alive" &&
-      "$proxy" == "$get_server" &&
-      "$proxy" == "$error_server" &&
-      "$proxy" == */* ]] &&
-    cmp -s "$TMP/get.body" "$TMP/options.body" &&
-    grep -Fiq "<center>$software</center>" "$TMP/trace.body" &&
+      -n "$software" ]] &&
+    grep -Fiq "$software" "$TMP/trace.body" &&
     ! grep -Fiq "$software" "$TMP/error.body"; then
 
     signal="error-page-provenance"
 fi
 
-# Do not print unsupported conclusions.
-if [[ -z "$signal" || -z "$proxy" ]]; then
+# Validate the detected software/version.
+if [[ ! "$proxy" =~ ^[[:alnum:]][[:alnum:]_.+-]*/[0-9][[:alnum:]_.+-]*$ ||
+      -z "$signal" ]]; then
     printf 'Insufficient proxy evidence.\n' >&2
     exit 1
 fi
