@@ -1,0 +1,26 @@
+# Service: legacy.otono.example:80
+# Declared: nginx/1.25.3
+#
+# Expected behaviour of nginx:
+# - Default error pages contain an nginx signature.
+# - Static file ETags typically contain two hexadecimal components.
+#
+# Observed behaviour:
+# - GET / returns Server: nginx/1.25.3.
+# - GET / returns ETag: "1a2b3c-4d5e-5f6a7b8c".
+# - TRACE / returns an nginx-style 405 error.
+# - FOO / returns a different 405 error format.
+# - GET /nonexistent-test-page returns an Apache-style 404 page.
+# - GET /missing-verification-page reproduces the same result.
+# - Both 404 responses contain the following signature:
+#   Apache/2.2.15 (CentOS) Server at legacy.otono.example Port 80
+#
+# Contradiction:
+# The Server header announces nginx/1.25.3, but two independent
+# requests for missing pages expose an Apache/2.2.15 signature.
+# The three-component ETag also supports the Apache hypothesis.
+# The repeated contradiction strongly indicates that the
+# declared header misrepresents the actual backend technology.
+#
+# Lying header value: nginx/1.25.3
+# Actual technology: Apache
