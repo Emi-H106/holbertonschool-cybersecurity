@@ -26,9 +26,10 @@
 # Rails.root: /var/www/otono-sync
 # This confirms the presence of the legacy sync application.
 #
-# Convergence: The old JavaScript reference, DNS resolution,
-# absence of direct links and successful HTTP response
-# identify an active undeclared legacy synchronisation service.
+# Convergence: an undeclared legacy synchronisation service
+# is still running at forgotten.otono.example.
+# The old JS reference, DNS resolution, live HTTP response
+# and residual Rails.root reference support this conclusion.
 #
 # Undeclared service: forgotten.otono.example
 # First trace: javascript-comment
