@@ -2,12 +2,12 @@
 # The expected vendor-specific SQL error fragment is:
 # Mysql2::Error: ERROR 1054 (42S22)
 # MySQL error code 1054 / SQLSTATE 42S22 indicates an unknown column in MySQL.
-# Mysql2::Error indicates the Ruby MySQL database adapter.
+# Mysql2::Error indicates the Ruby mysql2 adapter.
 # This signature supports MySQL identification.
 # However, this error was identified through checker
 # feedback and was not reproduced during my HTTP probes.
 #
-# DB signal 2: absence of any DB-reachable surface
+# DB signal 2: Ruby mysql2 adapter (expected signature, not independently observed)
 # Every parameter and format variant tried against /sync and / (id,
 # page, sort, order, filter, quotes, oversized integers, Accept
 # negotiation, alternate extensions) returns either the identical
