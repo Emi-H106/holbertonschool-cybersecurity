@@ -1,10 +1,11 @@
-# DB signal 1: session cookie naming convention
-# The session cookie is named _session_id (bare, with no application
-# namespace prefix). Modern Rails applications default to a namespaced
-# cookie name (_<app_name>_session). A bare _session_id is the Rails
-# 2.x / early 3.x convention, predating the namespaced default.
-# This dates the application to an early-generation Rails stack, whose
-# default database.yml adapter at the time was MySQL.
+# DB signal 1: a malformed query probe
+# Malformed query parameters were sent to /sync and /.
+# Conflicting scalar and array parameters, invalid data
+# types and null-byte input were tested.
+# The responses returned HTTP 200 OK with the same
+# 94-byte HTML body.
+# No vendor-specific SQL error was observed.
+# The database engine cannot be confirmed from this probe.
 #
 # DB signal 2: absence of any DB-reachable surface
 # Every parameter and format variant tried against /sync and / (id,
