@@ -1,0 +1,31 @@
+# DB signal 1: session cookie naming convention
+# The session cookie is named _session_id (bare, with no application
+# namespace prefix). Modern Rails applications default to a namespaced
+# cookie name (_<app_name>_session). A bare _session_id is the Rails
+# 2.x / early 3.x convention, predating the namespaced default.
+# This dates the application to an early-generation Rails stack, whose
+# default database.yml adapter at the time was MySQL.
+#
+# DB signal 2: absence of any DB-reachable surface
+# Every parameter and format variant tried against /sync and / (id,
+# page, sort, order, filter, quotes, oversized integers, Accept
+# negotiation, alternate extensions) returns either the identical
+# static 94-byte body or the generic Routing Error page. No query
+# appears to reach ActiveRecord on any probed route, so no SQL error
+# vendor syntax, pagination artefact or identifier-format leak was
+# directly observable from the outside. This absence is itself
+# recorded rather than papered over with a guess presented as fact.
+#
+# Conclusion: MySQL (low-to-moderate confidence, inferred from the
+# session cookie naming convention only; no direct SQL-error or
+# identifier-format evidence was obtainable from the exposed surface).
+#
+# Infrastructure signal: X-Served-By alternates between node-a and
+# node-b across consecutive requests using the same session cookie,
+# with no server affinity. Nmap shows no additional application ports
+# beyond the workstation's own tooling (22 for SSH; 3000/3001 belong
+# to this lab workstation itself, not the target).
+# Implies: load-balanced
+#
+# Database engine: MySQL
+# Infrastructure: load-balanced:x-served-by-rotation
