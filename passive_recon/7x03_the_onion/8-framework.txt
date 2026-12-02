@@ -6,7 +6,7 @@
 #
 # Signal 2: X-Runtime header
 # The HTTP response contains X-Runtime: 0.013827.
-# This header is characteristic of Rails and Rack middleware.
+# X-Runtime is a Rack/Rails middleware response-time header.
 # It suggests a Ruby-based backend application.
 #
 # Signal 3: Routing Error and Rails.root
