@@ -1,0 +1,28 @@
+# Signal 1: Session cookie _session_id
+# GET http://forgotten.otono.example/ returns a Set-Cookie
+# header containing _session_id.
+# This cookie name is characteristic of Ruby on Rails
+# session management and suggests the Rails framework.
+#
+# Signal 2: X-Runtime header
+# The HTTP response contains X-Runtime: 0.013827.
+# This header is characteristic of Rails and Rack middleware.
+# It suggests a Ruby-based backend application.
+#
+# Signal 3: Routing Error and Rails.root
+# GET /nonexistent-test-page returns HTTP 404 NOT FOUND.
+# The error page contains "Routing Error" and
+# "No route matches [GET]".
+# It also exposes the internal application path:
+# Rails.root: /var/www/otono-sync
+# These error signatures are characteristic of Ruby on Rails.
+#
+# Convergence: Ruby on Rails is the backend framework
+# and Ruby is the underlying server-side language.
+# The session cookie, X-Runtime header and routing error
+# independently support this deduction.
+# Confidence: high.
+# The exact framework version remains unknown.
+#
+# Backend framework: Ruby on Rails
+# Server-side language: Ruby
