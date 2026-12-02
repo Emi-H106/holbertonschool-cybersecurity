@@ -10,12 +10,12 @@
 # The hostname is still registered in DNS.
 # The host appears to be linked from no navigation or sitemap.
 #
-# Trace 3: Unlinked subdomain
+# Additional evidence of an unlinked subdomain
 # The corporate and portal homepages contain no direct
 # reference to forgotten.otono.example.
 # This suggests that the service is not publicly advertised.
 #
-# Trace 4: HTTP response
+# Trace 3: forgotten.otono.example responds live (HTTP 200)
 # GET http://forgotten.otono.example/ returns HTTP 200 OK.
 # The response contains "Otono Sync (legacy)" and
 # "Internal synchronisation service."
