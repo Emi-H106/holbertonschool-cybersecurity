@@ -55,16 +55,16 @@ extract_version() {
 probe root "$URL/" || exit 1
 
 SERVER=$(header root Server)
-DECLARED="${SERVER#*/}"
+announced_false_version="${SERVER#*/}"
 ETAG=$(header root ETag)
 
-if [[ ! "$DECLARED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    log "Announced version not found"
+if [[ ! "$announced_false_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    log "announced false version not found"
     exit 1
 fi
 
 log "Target host: $TARGET"
-log "Declared server: $SERVER"
+log "declared server: $SERVER"
 
 # ---------- Legacy ETag feature ----------
 
@@ -142,14 +142,14 @@ if [[ "$ETAG_MATCH" -ne 1 ]]; then
     exit 1
 fi
 
-if [[ "$DECLARED" == "$TRUE_VERSION" ]]; then
+if [[ "$announced_false_version" == "$TRUE_VERSION" ]]; then
     log "No version contradiction detected"
     exit 1
 fi
 
-log "Announced version: $DECLARED"
+log "announced false version: $announced_false_version"
 log "Inferred version: $TRUE_VERSION"
 log "Confidence: probable"
 log "Exact patch version inferred from repeated error signatures"
 
-printf '%s\n%s\n' "$DECLARED" "$TRUE_VERSION"
+printf '%s\n%s\n' "$announced_false_version" "$TRUE_VERSION"
