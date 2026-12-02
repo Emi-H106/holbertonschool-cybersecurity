@@ -1,0 +1,29 @@
+# Trace 1: Old JavaScript comment
+# The file /static/js/otono-portal.js on portal.otono.example
+# contains a TODO comment referring to an old nightly sync:
+# http://forgotten.otono.example/sync
+# The comment mentions a planned decommission after Q3.
+# This suggests a forgotten legacy synchronisation service.
+#
+# Trace 2: DNS resolution
+# dig forgotten.otono.example A returns 127.30.0.50.
+# The hostname is still registered in DNS.
+#
+# Trace 3: Unlinked subdomain
+# The corporate and portal homepages contain no direct
+# reference to forgotten.otono.example.
+# This suggests that the service is not publicly advertised.
+#
+# Trace 4: HTTP response
+# GET http://forgotten.otono.example/ returns HTTP 200 OK.
+# The response contains "Otono Sync (legacy)" and
+# "Internal synchronisation service."
+# No Server or X-Powered-By header is present.
+# This confirms that the legacy service is still running.
+#
+# Convergence: The old JavaScript reference, DNS resolution,
+# absence of direct links and successful HTTP response
+# identify an active undeclared legacy synchronisation service.
+#
+# Undeclared service: forgotten.otono.example
+# First trace: javascript-comment
