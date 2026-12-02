@@ -17,10 +17,10 @@
 # Rails.root: /var/www/otono-sync
 # These error signatures are characteristic of Ruby on Rails.
 #
-# Convergence: Ruby on Rails is the backend framework
-# and Ruby is the underlying server-side language.
-# The session cookie, X-Runtime header and routing error
-# independently support this deduction.
+# Convergence: three independent Rails signatures
+# (_session_id, X-Runtime and Routing Error with Rails.root)
+# support Ruby on Rails as the backend framework
+# and Ruby as the underlying server-side language.
 # Confidence: high.
 # The exact framework version remains unknown.
 #
