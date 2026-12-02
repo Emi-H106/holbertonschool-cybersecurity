@@ -1,4 +1,4 @@
-# Trace 1: Old JavaScript comment
+# Trace 1: portal.otono.example /static/js/otono-portal.js
 # The file /static/js/otono-portal.js on portal.otono.example
 # contains a TODO comment referring to an old nightly sync:
 # http://forgotten.otono.example/sync
