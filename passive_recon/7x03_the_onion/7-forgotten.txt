@@ -3,7 +3,7 @@
 # contains a TODO comment referring to an old nightly sync:
 # http://forgotten.otono.example/sync
 # The comment mentions a planned decommission after Q3.
-# This suggests a forgotten legacy synchronisation service.
+# This old JS reference suggests a forgotten legacy synchronisation service.
 #
 # Trace 2: DNS resolution
 # dig forgotten.otono.example A returns 127.30.0.50.
