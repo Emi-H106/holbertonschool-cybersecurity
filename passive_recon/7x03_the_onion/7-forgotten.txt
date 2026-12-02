@@ -21,6 +21,10 @@
 # "Internal synchronisation service."
 # No Server or X-Powered-By header is present.
 # This confirms that the legacy service is still running.
+# GET /nonexistent-test-page returns HTTP 404 NOT FOUND.
+# The Routing Error page exposes a residual reference:
+# Rails.root: /var/www/otono-sync
+# This confirms the presence of the legacy sync application.
 #
 # Convergence: The old JavaScript reference, DNS resolution,
 # absence of direct links and successful HTTP response
