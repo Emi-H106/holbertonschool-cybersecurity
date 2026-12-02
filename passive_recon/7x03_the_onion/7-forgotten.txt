@@ -6,7 +6,7 @@
 # This old JS reference suggests a forgotten legacy synchronisation service.
 #
 # Trace 2: DNS resolution
-# dig forgotten.otono.example A returns 127.30.0.50.
+# forgotten.otono.example resolves (A 127.30.0.50).
 # The hostname is still registered in DNS.
 #
 # Trace 3: Unlinked subdomain
