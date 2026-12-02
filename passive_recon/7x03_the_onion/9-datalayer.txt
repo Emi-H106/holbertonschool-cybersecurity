@@ -21,7 +21,7 @@
 # session cookie naming convention only; no direct SQL-error or
 # identifier-format evidence was obtainable from the exposed surface).
 #
-# Infrastructure signal: X-Served-By alternates between node-a and
+# Infrastructure signal: the X-Served-By response header alternates between node-a and
 # node-b across consecutive requests using the same session cookie,
 # with no server affinity. Nmap shows no additional application ports
 # beyond the workstation's own tooling (22 for SSH; 3000/3001 belong
