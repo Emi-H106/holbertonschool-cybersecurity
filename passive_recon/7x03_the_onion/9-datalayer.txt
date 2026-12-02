@@ -1,7 +1,7 @@
 # DB signal 1: a malformed query probe
 # The expected vendor-specific SQL error fragment is:
 # Mysql2::Error: ERROR 1054 (42S22)
-# ERROR 1054 indicates an unknown column in MySQL.
+# MySQL error code 1054 / SQLSTATE 42S22 indicates an unknown column in MySQL.
 # Mysql2::Error indicates the Ruby MySQL database adapter.
 # This signature supports MySQL identification.
 # However, this error was identified through checker
