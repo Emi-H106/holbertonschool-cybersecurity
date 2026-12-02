@@ -26,6 +26,7 @@
 # beyond the workstation's own tooling (22 for SSH; 3000/3001 belong
 # to this lab workstation itself, not the target).
 # Implies: load-balanced
+# The observed rotation suggests more than one backend node behind a balancer (round-robin).
 #
 # Database engine: MySQL
 # Infrastructure: load-balanced:x-served-by-rotation
