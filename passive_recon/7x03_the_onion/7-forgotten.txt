@@ -8,6 +8,7 @@
 # Trace 2: DNS resolution
 # forgotten.otono.example resolves (A 127.30.0.50).
 # The hostname is still registered in DNS.
+# The host appears to be linked from no navigation or sitemap.
 #
 # Trace 3: Unlinked subdomain
 # The corporate and portal homepages contain no direct
