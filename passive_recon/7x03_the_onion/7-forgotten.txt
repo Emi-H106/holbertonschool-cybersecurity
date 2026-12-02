@@ -32,4 +32,4 @@
 # and residual Rails.root reference support this conclusion.
 #
 # Undeclared service: forgotten.otono.example
-# First trace: javascript-comment
+# First trace: old-js-reference
