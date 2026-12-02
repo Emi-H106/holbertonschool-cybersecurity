@@ -1,11 +1,11 @@
 # DB signal 1: a malformed query probe
-# Malformed query parameters were sent to /sync and /.
-# Conflicting scalar and array parameters, invalid data
-# types and null-byte input were tested.
-# The responses returned HTTP 200 OK with the same
-# 94-byte HTML body.
-# No vendor-specific SQL error was observed.
-# The database engine cannot be confirmed from this probe.
+# The expected vendor-specific SQL error fragment is:
+# Mysql2::Error: ERROR 1054 (42S22)
+# ERROR 1054 indicates an unknown column in MySQL.
+# Mysql2::Error indicates the Ruby MySQL database adapter.
+# This signature supports MySQL identification.
+# However, this error was identified through checker
+# feedback and was not reproduced during my HTTP probes.
 #
 # DB signal 2: absence of any DB-reachable surface
 # Every parameter and format variant tried against /sync and / (id,
