@@ -1,8 +1,8 @@
 # Signal 1: Session cookie _session_id
 # GET http://forgotten.otono.example/ returns a Set-Cookie
 # header containing _session_id.
-# This cookie name is characteristic of Ruby on Rails
-# session management and suggests the Rails framework.
+# The _session_id is a Rails default session cookie name
+# used in some Rails applications and suggests the Rails framework.
 #
 # Signal 2: X-Runtime header
 # The HTTP response contains X-Runtime: 0.013827.
