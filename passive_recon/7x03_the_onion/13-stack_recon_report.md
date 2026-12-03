@@ -1248,7 +1248,7 @@ The next authorised assessment should obtain:
 These checks would reduce uncertainty and improve the
 accuracy of the vulnerability analysis phase.
 
-## Appendix A: Findings index
+## Appendix findings index
 
 | ID | Task | Finding | Confidence | Evidence |
 |---|---|---|---|---|
