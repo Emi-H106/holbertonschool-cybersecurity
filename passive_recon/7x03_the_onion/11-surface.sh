@@ -45,6 +45,14 @@ sleep 1
 version_output=$(run_task 6-version.sh) || exit 1
 sleep 1
 
+eol_output=$(run_task 10-eol.sh) || exit 1
+
+eol_component=$(read_line "$eol_output" 1)
+eol_end_date=$(read_line "$eol_output" 2)
+
+log "Task 10 EOL component: $eol_component"
+log "Task 10 EOL date: $eol_end_date"
+
 frontend=$(read_line "$frontend_output" 1)
 dependency=$(read_line "$frontend_output" 2)
 
@@ -301,6 +309,18 @@ while IFS= read -r key; do
     lifecycle=$(get_lifecycle "$product" "$version")
 
     IFS='|' read -r eol_date release_date <<< "$lifecycle"
+
+    # Incorporate the EOL finding from Task 10.
+    if [[ "${finding,,}" == "${eol_component,,}" ]]; then
+        log "Cross-referencing Task 10 EOL finding: $finding"
+
+        if [[ "$eol_date" != "unknown" &&
+            "$eol_date" != "$eol_end_date" ]]; then
+            log "WARNING: EOL evidence differs for $finding"
+        elif [[ "$eol_date" == "unknown" ]]; then
+            eol_date="$eol_end_date"
+        fi
+    fi
 
     eol=$(eol_score "$eol_date")
     recency=$(recency_score "$release_date")
