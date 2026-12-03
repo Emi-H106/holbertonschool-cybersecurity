@@ -1,0 +1,29 @@
+# Confidence table
+# | Task | Finding | Confidence | Evidence |
+# | 1 | nginx/1.18.0 declaration | certain | Server header directly observed in the HTTP response. |
+# | 1 | PHP/7.4.3 declaration | certain | X-Powered-By header directly observed. Actual runtime not independently verified. |
+# | 1 | Django/4.2.11 declaration | certain | Generator meta tag directly observed in the portal HTML. |
+# | 1 | Django as the actual backend framework | uncertain | HTML declaration without independent behavioural confirmation. |
+# | 2 | Vue.js/3.2.47 | certain | Version extracted directly from the served JavaScript file. |
+# | 2 | Vue.js version mismatch | certain | Declared version 3.3.4 differs from the served version 3.2.47. |
+# | 2 | Outdated jQuery/3.4.1 | certain | JavaScript version compared with the local EOL API latest version 3.7.1. |
+# | 3 | nginx/1.18.0 reverse proxy | probable | TRACE rejection and differences between proxy-side and backend-side error pages. |
+# | 4 | Werkzeug backend | probable | The 405 error body matches Werkzeug's default MethodNotAllowed template. |
+# | 4 | Exact Werkzeug version | uncertain | No version string was exposed by the probes. |
+# | 5 | Spoofed nginx/1.25.3 header | probable | Server header contradicts the Apache error signature and legacy ETag format. |
+# | 5 | Apache HTTP Server | probable | HTML 2.0 DOCTYPE, inode-size-mtime ETag pattern and Apache error signature. |
+# | 6 | Apache/2.2.15 | probable | Repeated error signatures and legacy version-family characteristics. |
+# | 7 | forgotten.otono.example | certain | Old JavaScript reference, DNS resolution and successful HTTP response. |
+# | 7 | Legacy synchronisation service | certain | Service purpose directly displayed in the HTTP response body. |
+# | 8 | Ruby on Rails | probable | Three converging signals: _session_id cookie, X-Runtime header and Rails.root routing error. |
+# | 8 | Ruby server-side language | probable | Inferred from the Ruby on Rails framework signatures. |
+# | 9 | MySQL database | uncertain | MySQL-specific error evidence was not independently reproduced during HTTP probing. |
+# | 9 | Load-balanced infrastructure | probable | X-Served-By header alternates between node-a and node-b across repeated requests. |
+# | 10 | Apache 2.2 EOL date: 2017-07-11 | certain | Release-cycle EOL date obtained directly from the local EOL API. |
+# | 10 | EOL Apache deployment | probable | Inferred Apache version belongs to the unsupported 2.2 release cycle. |
+# | 11 | Apache as the highest-priority component | probable | Composite assessment of exposure, criticality, EOL status and version recency. |
+#
+# False positive: Django generator meta tag
+# Why excluded: The portal declares Django/4.2.11 through its HTML generator meta tag. However, the behavioural probes reveal a 405 error page matching Werkzeug's default MethodNotAllowed template. No independent behavioural evidence confirms Django as the actual backend framework. The meta tag is a directly observed declaration, not proof of an installed technology. Therefore, Django is excluded from the confirmed technology inventory. Its absence from the entire infrastructure cannot be established conclusively from the available evidence.
+#
+# False positive: django-meta-generator
