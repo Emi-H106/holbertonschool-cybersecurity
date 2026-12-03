@@ -16,8 +16,9 @@
 # | 7 | Undeclared legacy service: forgotten.otono.example | certain | Old JavaScript reference in otono-portal.js, DNS resolution to 127.30.0.50 and HTTP 200 response identifying Otono Sync (legacy). |
 # | 8 | Ruby on Rails | probable | Three converging signals: _session_id cookie, X-Runtime header and Rails.root routing error. |
 # | 8 | Ruby server-side language | probable | Inferred from the Ruby on Rails framework signatures. |
-# | 9 | MySQL database | uncertain | MySQL-specific error evidence was not independently reproduced during HTTP probing. |
-# | 9 | Load-balanced infrastructure | probable | X-Served-By header alternates between node-a and node-b across repeated requests. |
+# | 9 | MySQL database engine | uncertain | The Task 9 validation identifies Mysql2::Error: ERROR 1054 (42S22). The mysql2 adapter and MySQL unknown-column error support the MySQL identification, although the error was not independently reproduced during HTTP probing. |
+# | 9 | Load-balanced infrastructure | probable | The X-Served-By response header alternates between node-a and node-b across repeated identical HTTP requests using the same session cookie. This supports a multi-node load-balanced architecture. |
+# | 9 | MySQL and load-balanced infrastructure | uncertain | Database identification is supported by the expected Mysql2::Error and ERROR 1054 (42S22) signatures documented in Task 9. Load balancing is supported by the directly observed X-Served-By node rotation. The infrastructure inference is probable, while the database identification remains uncertain. |
 # | 10 | Apache 2.2 EOL date: 2017-07-11 | certain | Release-cycle EOL date obtained directly from the local EOL API. |
 # | 10 | EOL Apache deployment | probable | Inferred Apache version belongs to the unsupported 2.2 release cycle. |
 # | 11 | Apache as the highest-priority component | probable | Composite assessment of exposure, criticality, EOL status and version recency. |
