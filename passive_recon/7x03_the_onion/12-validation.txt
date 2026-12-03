@@ -11,11 +11,9 @@
 # | 3 | nginx/1.18.0 reverse proxy | probable | TRACE rejection and differences between proxy-side and backend-side error pages. |
 # | 4 | Werkzeug backend | probable | The 405 error body matches Werkzeug's default MethodNotAllowed template. |
 # | 4 | Exact Werkzeug version | uncertain | No version string was exposed by the probes. |
-# | 5 | Spoofed nginx/1.25.3 header | probable | Server header contradicts the Apache error signature and legacy ETag format. |
-# | 5 | Apache HTTP Server | probable | HTML 2.0 DOCTYPE, inode-size-mtime ETag pattern and Apache error signature. |
+# | 5 | Spoofed nginx/1.25.3 header vs actual Apache/2.2.15 | probable | The Server header announces nginx/1.25.3, but the HTML 2.0 DOCTYPE error page reveals Apache/2.2.15. The inode-size-mtime ETag pattern supports the Apache identification. |
 # | 6 | Apache/2.2.15 | probable | Repeated error signatures and legacy version-family characteristics. |
-# | 7 | forgotten.otono.example | certain | Old JavaScript reference, DNS resolution and successful HTTP response. |
-# | 7 | Legacy synchronisation service | certain | Service purpose directly displayed in the HTTP response body. |
+# | 7 | Undeclared legacy service: forgotten.otono.example | certain | Old JavaScript reference in otono-portal.js, DNS resolution to 127.30.0.50 and HTTP 200 response identifying Otono Sync (legacy). |
 # | 8 | Ruby on Rails | probable | Three converging signals: _session_id cookie, X-Runtime header and Rails.root routing error. |
 # | 8 | Ruby server-side language | probable | Inferred from the Ruby on Rails framework signatures. |
 # | 9 | MySQL database | uncertain | MySQL-specific error evidence was not independently reproduced during HTTP probing. |
