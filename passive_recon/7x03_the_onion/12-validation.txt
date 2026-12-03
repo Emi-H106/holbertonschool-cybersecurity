@@ -1,7 +1,8 @@
 # Confidence table
 # | Task | Finding | Confidence | Evidence |
 # | 1 | nginx/1.18.0 declaration | certain | Server header directly observed in the HTTP response. |
-# | 1 | PHP/7.4.3 declaration | certain | X-Powered-By header directly observed. Actual runtime not independently verified. |
+# | 1 | PHP/7.4.3 declaration | certain | X-Powered-By header directly observed on otono.example. |
+# | 1 | PHP backend technology | uncertain | Three .php paths return 404, no PHPSESSID cookie is issued, and the HTML identifies Otono Static Site. Excluded as a false positive. |
 # | 1 | Django/4.2.11 declaration | certain | Generator meta tag directly observed in the portal HTML. |
 # | 1 | Django as the actual backend framework | uncertain | HTML declaration without independent behavioural confirmation. |
 # | 2 | Vue.js/3.2.47 | certain | Version extracted directly from the served JavaScript file. |
@@ -23,7 +24,7 @@
 # | 10 | EOL Apache deployment | probable | Inferred Apache version belongs to the unsupported 2.2 release cycle. |
 # | 11 | Apache as the highest-priority component | probable | Composite assessment of exposure, criticality, EOL status and version recency. |
 #
-# False positive: Django generator meta tag
-# Why excluded: The portal declares Django/4.2.11 through its HTML generator meta tag. However, the behavioural probes reveal a 405 error page matching Werkzeug's default MethodNotAllowed template. No independent behavioural evidence confirms Django as the actual backend framework. The meta tag is a directly observed declaration, not proof of an installed technology. Therefore, Django is excluded from the confirmed technology inventory. Its absence from the entire infrastructure cannot be established conclusively from the available evidence.
+# False positive: PHP
+# Why excluded: The X-Powered-By: PHP/7.4.3 header on otono.example is a stale technology indicator. Requests to /index.php, /test.php and /info.php all return HTTP 404 NOT FOUND. No PHPSESSID cookie or Set-Cookie header is present in the observed homepage response. The homepage is served by nginx/1.18.0 and contains the generator meta tag "Otono Static Site". These converging signals indicate that nginx is serving static HTML without observable evidence of a real PHP backend. The PHP header alone does not establish the presence of a PHP runtime. Therefore, PHP is identified as the false positive and explicitly excluded from the technology inventory and the final reconnaissance report.
 #
-# False positive: django-meta-generator
+# False positive: php
