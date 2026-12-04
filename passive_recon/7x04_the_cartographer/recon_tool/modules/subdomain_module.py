@@ -2,6 +2,7 @@
 """Hybrid subdomain discovery with wildcard filtering."""
 
 import ipaddress
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -21,7 +22,8 @@ class SubdomainModule(ModuleBase):
     prefixes = ("dev", "internal", "admin", "staging")
     suffixes = ("dev", "backend", "internal", "svc")
 
-    def __init__(self, resolver=None, reference_dir=None):
+    def __init__(self, resolver=None, reference_dir=None,
+                 approved_sources=()):
         """Initialize discovery configuration."""
         self.logger = get_logger("recon.subdomain")
 
@@ -39,6 +41,7 @@ class SubdomainModule(ModuleBase):
             )
 
         self.reference_dir = Path(reference_dir)
+        self.approved_sources = tuple(approved_sources)
         self.wildcard_ips = set()
         self.discovered = {}
         self.bruteforce_discovered = set()
@@ -46,6 +49,7 @@ class SubdomainModule(ModuleBase):
     def _resolve(self, state, hostname):
         """Resolve IPv4 and IPv6 addresses within scope."""
         state.scope.require(hostname, "subdomain DNS query")
+
         addresses = set()
 
         for kind in ("A", "AAAA"):
@@ -141,10 +145,14 @@ class SubdomainModule(ModuleBase):
             label = hostname.split(".")[0]
 
             for prefix in self.prefixes:
-                labels.add("{}-{}".format(prefix, label))
+                labels.add(
+                    "{}-{}".format(prefix, label)
+                )
 
             for suffix in self.suffixes:
-                labels.add("{}-{}".format(label, suffix))
+                labels.add(
+                    "{}-{}".format(label, suffix)
+                )
 
         return {
             "{}.{}".format(label, domain)
@@ -152,7 +160,7 @@ class SubdomainModule(ModuleBase):
         }
 
     def parse_subfinder_output(self, state, output):
-        """Parse and scope-check subfinder output."""
+        """Parse and scope-check third-party discovery results."""
         candidates = set()
 
         for line in output.splitlines():
@@ -164,14 +172,87 @@ class SubdomainModule(ModuleBase):
             if hostname == state.authorized_domain:
                 continue
 
-            if state.scope.check(
+            if not state.scope.check(
                     hostname, "subfinder candidate"):
+                continue
+
+            if state.scope.is_domain_in_scope(hostname):
                 candidates.add(hostname)
 
         return candidates
 
+    def execute_subfinder(self, state, approved_sources):
+        """Execute subfinder using explicitly approved sources."""
+        domain = state.authorized_domain
+
+        state.scope.require(domain, "subfinder execution")
+
+        if not approved_sources:
+            self.logger.warning(
+                "No approved subfinder sources configured"
+            )
+            return set()
+
+        command = [
+            "/usr/local/bin/subfinder",
+            "-d", domain,
+            "-s", ",".join(approved_sources),
+            "-silent",
+            "-nc",
+            "-duc",
+            "-timeout", "5",
+            "-max-time", "1",
+            "-rl", "2"
+        ]
+
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=70,
+                check=False
+            )
+
+            if result.returncode != 0:
+                self.logger.warning(
+                    "Subfinder exited with code %s",
+                    result.returncode
+                )
+
+                state.errors.append({
+                    "module": self.name,
+                    "error": "Subfinder returned a non-zero status"
+                })
+
+            return self.parse_subfinder_output(
+                state, result.stdout
+            )
+
+        except (OSError, subprocess.TimeoutExpired) as error:
+            self.logger.warning(
+                "Subfinder execution failed: %s", error
+            )
+
+            state.errors.append({
+                "module": self.name,
+                "error": str(error)
+            })
+
+            return set()
+
     def run_subfinder(self, state):
-        """Load the supplied offline subfinder fixture."""
+        """Integrate subfinder with an offline fallback."""
+        discovered = self.execute_subfinder(
+            state, self.approved_sources
+        )
+
+        if discovered:
+            self.passive_source = "subfinder"
+            return discovered
+
+        self.passive_source = "subfinder_fixture"
+
         path = (
             self.reference_dir
             / "subfinder"
@@ -208,6 +289,7 @@ class SubdomainModule(ModuleBase):
 
         bruteforce = self.generate_candidates(state)
         passive = self.run_subfinder(state)
+
         candidates = bruteforce | passive
 
         self.logger.info(
@@ -239,7 +321,7 @@ class SubdomainModule(ModuleBase):
                 self.bruteforce_discovered.add(hostname)
 
             if hostname in passive:
-                sources.append("subfinder_fixture")
+                sources.append(self.passive_source)
 
             self.discovered[hostname] = sorted(addresses)
 
@@ -260,7 +342,8 @@ class SubdomainModule(ModuleBase):
 
             self.logger.info(
                 "Validated subdomain: %s -> %s",
-                hostname, sorted(addresses)
+                hostname,
+                sorted(addresses)
             )
 
         self.logger.info(
@@ -269,7 +352,7 @@ class SubdomainModule(ModuleBase):
         )
 
     def get_flags(self):
-        """Return the two required task values."""
+        """Return the internal subdomain and wildcard flags."""
         internal = sorted(
             hostname
             for hostname in self.bruteforce_discovered
