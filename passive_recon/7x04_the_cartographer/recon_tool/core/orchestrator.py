@@ -2,18 +2,20 @@
 """Dependency-aware reconnaissance module orchestrator."""
 
 from collections import deque
-import logging
 
+from core.logger import get_logger
 from core.module_base import ModuleBase
+from core.scope import ScopeGuard, ScopeViolationError
 
 
 class Orchestrator:
     """Register, validate and execute reconnaissance modules."""
 
-    def __init__(self, modules):
+    def __init__(self, modules, scope=None):
         """Initialize and validate the module registry."""
         self.modules = {}
-        self.logger = logging.getLogger(__name__)
+        self.scope = scope
+        self.logger = get_logger("recon.orchestrator")
 
         for module in modules:
             self._register(module)
@@ -79,9 +81,50 @@ class Orchestrator:
 
         return order
 
+    def _record_failure(self, state, name, reason, status):
+        """Record a failed, blocked or skipped module."""
+        state.failed_modules.append(name)
+
+        state.errors.append({
+            "module": name,
+            "error": reason
+        })
+
+        state.execution_history.append({
+            "module": name,
+            "status": status
+        })
+
+    def _check_module_scope(self, module, state):
+        """Validate declared targets before running a module."""
+        targets = getattr(module, "targets", None)
+
+        if targets is None:
+            targets = (state.authorized_domain,)
+
+        if isinstance(targets, str):
+            targets = (targets,)
+
+        for target in targets:
+            self.scope.require(target, module.name)
+
     def run(self, state):
-        """Execute modules in dependency order."""
+        """Execute modules with scope and error protection."""
+        if self.scope is None:
+            self.scope = ScopeGuard(
+                state.authorized_domain,
+                state
+            )
+
+        if self.scope.authorized_domain != state.authorized_domain:
+            raise ValueError("Scope and state domain mismatch")
+
+        self.scope.state = state
+        state.scope = self.scope
+
         completed = set()
+
+        self.logger.info("Starting reconnaissance pipeline")
 
         for name in self.execution_order:
             module = self.modules[name]
@@ -97,41 +140,49 @@ class Orchestrator:
                     ", ".join(missing)
                 )
 
-                state.failed_modules.append(name)
-                state.errors.append({
-                    "module": name,
-                    "error": reason
-                })
-                state.execution_history.append({
-                    "module": name,
-                    "status": "skipped"
-                })
+                self._record_failure(
+                    state, name, reason, "skipped"
+                )
 
                 self.logger.warning("%s: %s", name, reason)
                 continue
 
             try:
+                self._check_module_scope(module, state)
+
+                self.logger.info("Starting module: %s", name)
+
                 module.run(state)
 
-            except Exception as error:
-                state.failed_modules.append(name)
-                state.errors.append({
-                    "module": name,
-                    "error": str(error)
-                })
-                state.execution_history.append({
-                    "module": name,
-                    "status": "failed"
-                })
+            except ScopeViolationError as error:
+                self._record_failure(
+                    state, name, str(error), "blocked"
+                )
 
-                self.logger.error("%s failed: %s", name, error)
+                self.logger.warning(
+                    "Module blocked: %s: %s", name, error
+                )
+
+            except Exception as error:
+                self._record_failure(
+                    state, name, str(error), "failed"
+                )
+
+                self.logger.error(
+                    "Module failed: %s: %s", name, error
+                )
 
             else:
                 completed.add(name)
                 state.modules_executed.append(name)
+
                 state.execution_history.append({
                     "module": name,
                     "status": "success"
                 })
+
+                self.logger.info("Module completed: %s", name)
+
+        self.logger.info("Pipeline execution completed")
 
         return state
