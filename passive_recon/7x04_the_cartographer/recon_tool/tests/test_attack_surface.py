@@ -3,7 +3,6 @@
 
 import json
 from copy import deepcopy
-from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from jsonschema import validate
@@ -17,12 +16,92 @@ DOMAIN = "cartograph.example"
 PORTAL = "portal.cartograph.example"
 ADMIN = "admin.cartograph.example"
 
-SCHEMA_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "reference"
-    / "schemas"
-    / "attack_surface.schema.json"
-)
+
+ATTACK_SURFACE_SCHEMA = {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "required": ["run", "assets"],
+    "properties": {
+        "run": {
+            "type": "object",
+            "required": [
+                "authorized_domain",
+                "modules_executed",
+                "generated_at"
+            ],
+            "properties": {
+                "authorized_domain": {
+                    "type": "string"
+                },
+                "modules_executed": {
+                    "type": "array",
+                    "items": {"type": "string"}
+                },
+                "generated_at": {
+                    "type": "string"
+                },
+                "failed_modules": {
+                    "type": "array"
+                },
+                "blocked_out_of_scope": {
+                    "type": "array"
+                }
+            }
+        },
+        "assets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "hostnames",
+                    "ips",
+                    "scope_status"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "hostnames": {
+                        "type": "array",
+                        "items": {"type": "string"}
+                    },
+                    "ips": {
+                        "type": "array",
+                        "items": {"type": "string"}
+                    },
+                    "scope_status": {
+                        "type": "string"
+                    },
+                    "ports": {
+                        "type": "array"
+                    },
+                    "services": {
+                        "type": "array"
+                    },
+                    "technologies": {
+                        "type": "array"
+                    },
+                    "tls": {
+                        "type": ["object", "null"]
+                    },
+                    "confidence": {
+                        "type": "string"
+                    },
+                    "evidence_sources": {
+                        "type": "array",
+                        "items": {"type": "string"}
+                    },
+                    "priority": {
+                        "type": [
+                            "number", "string", "null"
+                        ]
+                    }
+                }
+            }
+        }
+    }
+}
 
 
 def make_state():
@@ -129,7 +208,7 @@ def test_output_files():
 
 
 def test_json_schema():
-    """Validate structured output against the lab schema."""
+    """Validate JSON without external schema files."""
     state = make_state()
 
     with TemporaryDirectory() as directory:
@@ -140,11 +219,10 @@ def test_json_schema():
             json_path.read_text(encoding="utf-8")
         )
 
-        schema = json.loads(
-            SCHEMA_PATH.read_text(encoding="utf-8")
+        validate(
+            instance=document,
+            schema=ATTACK_SURFACE_SCHEMA
         )
-
-        validate(instance=document, schema=schema)
 
         assert document["run"]["authorized_domain"] == DOMAIN
         assert len(document["assets"]) == 6
@@ -173,6 +251,24 @@ def test_enriched_asset():
     assert set(portal["evidence_sources"]) == {
         "dns", "portscan", "http", "tls"
     }
+
+    assert portal["network"]["hostnames"] == [PORTAL]
+
+    assert portal["network"]["resolved_ips"] == [
+        "127.40.0.20"
+    ]
+
+    assert portal["network"]["open_ports"] == [443]
+
+    assert (
+        portal["versions"]["services"][0]["version"]
+        == "1.18.0"
+    )
+
+    assert (
+        portal["versions"]["technologies"][0]["version"]
+        == "3.2.18"
+    )
 
 
 def test_priority():
@@ -228,6 +324,10 @@ def test_markdown_summary():
             asset["id"]
         ) in summary
 
+        assert generator.clean_text(
+            " ".join(asset["priority_reasons"])
+        ) in summary
+
 
 def test_finding_confidence():
     """Preserve confidence and mark missing values."""
@@ -280,6 +380,11 @@ def test_empty_state():
 
         markdown = markdown_path.read_text(
             encoding="utf-8"
+        )
+
+        validate(
+            instance=document,
+            schema=ATTACK_SURFACE_SCHEMA
         )
 
         assert document["assets"] == []
