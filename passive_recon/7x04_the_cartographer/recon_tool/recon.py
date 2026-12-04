@@ -9,6 +9,7 @@ from core.orchestrator import Orchestrator
 from core.scope import ScopeGuard
 from core.state import State
 from modules.dns_module import DNSModule
+from modules.subdomain_module import SubdomainModule
 
 
 AUTHORIZED_DOMAIN = "cartograph.example"
@@ -28,7 +29,7 @@ def main():
 
     parser.add_argument(
         "--module",
-        choices=["dns"],
+        choices=["dns", "subdomain"],
         default="dns",
         help="Reconnaissance module to execute"
     )
@@ -44,23 +45,32 @@ def main():
 
     state = State(domain)
     scope = ScopeGuard(AUTHORIZED_DOMAIN, state)
-    module = DNSModule()
+
+    dns_module = DNSModule()
+    modules = [dns_module]
+    selected = dns_module
+
+    if args.module == "subdomain":
+        selected = SubdomainModule()
+        modules.append(selected)
 
     try:
-        orchestrator = Orchestrator([module], scope)
+        orchestrator = Orchestrator(modules, scope)
         orchestrator.run(state)
 
-        if module.name in state.failed_modules:
-            logger.error("DNS module failed")
+        if selected.name in state.failed_modules:
+            logger.error(
+                "Module failed: %s", selected.name
+            )
             return 1
 
-        flags = module.get_flags()
-
-        for flag in flags:
+        for flag in selected.get_flags():
             print(flag)
 
     except Exception as error:
-        logger.error("Reconnaissance failed: %s", error)
+        logger.error(
+            "Reconnaissance failed: %s", error
+        )
         return 1
 
     return 0
