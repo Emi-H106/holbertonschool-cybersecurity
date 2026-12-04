@@ -145,6 +145,38 @@ class ScopeGuard:
         self.record_block(target, action)
         return False
 
+    def check_dns_name(self, target):
+        """Validate a DNS query name, including service labels."""
+        name = self.normalize(target)
+        pattern = r"_?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+
+        valid = (
+            bool(name)
+            and len(name) <= 253
+            and all(
+                len(label) <= 63
+                and re.fullmatch(pattern, label) is not None
+                for label in name.split(".")
+            )
+        )
+
+        if valid and (
+            name == self.authorized_domain
+            or name.endswith("." + self.authorized_domain)
+        ):
+            self.logger.info("DNS query allowed: %s", name)
+            return True
+
+        self.record_block(target, "DNS query")
+        return False
+
+    def require_dns_name(self, target):
+        """Reject an unauthorized DNS query."""
+        if not self.check_dns_name(target):
+            raise ScopeViolationError(
+                "Out-of-scope DNS name: {}".format(target)
+            )
+
     def require(self, target, action="network action"):
         """Reject an unauthorized target before execution."""
         if not self.check(target, action):
