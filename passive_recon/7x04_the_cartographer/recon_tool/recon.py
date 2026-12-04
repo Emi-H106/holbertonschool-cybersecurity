@@ -12,6 +12,7 @@ from core.state import State
 from modules.dns_module import DNSModule
 from modules.subdomain_module import SubdomainModule
 from modules.portscan_module import PortscanModule
+from modules.http_fingerprint import HTTPFingerprintModule
 
 
 AUTHORIZED_DOMAIN = "cartograph.example"
@@ -31,7 +32,7 @@ def main():
 
     parser.add_argument(
         "--module",
-        choices=["dns", "subdomain", "portscan"],
+        choices=["dns", "subdomain", "portscan", "http"],
         default="dns",
         help="Reconnaissance module to execute"
     )
@@ -48,29 +49,27 @@ def main():
         return 1
 
     state = State(domain)
-
-    scope = ScopeGuard(
-        AUTHORIZED_DOMAIN, state
-    )
+    scope = ScopeGuard(AUTHORIZED_DOMAIN, state)
 
     dns_module = DNSModule()
 
     modules = [dns_module]
     selected = dns_module
 
-    if args.module in ("subdomain", "portscan"):
+    if args.module in ("subdomain", "portscan", "http"):
         selected = SubdomainModule()
         modules.append(selected)
 
-    if args.module == "portscan":
+    if args.module in ("portscan", "http"):
         selected = PortscanModule()
         modules.append(selected)
 
-    try:
-        orchestrator = Orchestrator(
-            modules, scope
-        )
+    if args.module == "http":
+        selected = HTTPFingerprintModule()
+        modules.append(selected)
 
+    try:
+        orchestrator = Orchestrator(modules, scope)
         orchestrator.run(state)
 
         if selected.name in state.failed_modules:

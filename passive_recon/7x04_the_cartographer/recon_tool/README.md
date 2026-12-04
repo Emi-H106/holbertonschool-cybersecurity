@@ -44,3 +44,31 @@ The module records timeouts, execution failures, empty output, and malformed XML
 The module trusts Nmap's internal probe database and service identification logic. It does not independently verify every probe or software version. IP-level service detection cannot establish the exact application behind each virtual hostname.
 
 The management interface flag is a candidate inferred from hostname patterns, non-default ports, and HTTP service detection. HTTP fingerprinting is required to establish its actual management function.
+
+## HTTP Fingerprint Module
+
+The HTTP fingerprint module is implemented from scratch using Python's standard HTTP client and HTML parser. It does not delegate fingerprinting to WhatWeb.
+
+The module consumes HTTP and HTTPS services discovered by the port scan module. It inspects response headers, cookies, HTML generator metadata, asset paths, robots.txt and /.well-known/security.txt.
+
+### Safety controls
+
+- Recognisable User-Agent: Vanguard-Cartographer/1.0.
+- HTTP request interval of at least 0.5 seconds through the scope guard.
+- Five-second socket timeout.
+- Maximum of three redirects.
+- Response body limited to 256 KiB.
+- Redirect destinations validated against discovered in-scope endpoints.
+- External asset references recorded without fetching them.
+- Connections pinned to approved IP addresses while preserving HTTP Host headers and HTTPS SNI.
+- TLS certificate verification enabled.
+
+### Confidence and limitations
+
+Server and framework headers are declarations, not independently verified software identities. Cookie names and asset paths provide supporting evidence but may produce false positives.
+
+Multiple matching sources strengthen a fingerprint. Contradictory findings must remain visible rather than being silently overwritten.
+
+The module does not execute JavaScript, authenticate, exploit vulnerabilities or automatically crawl discovered paths. HTTPS endpoints with untrusted certificates may remain unavailable to this module.
+
+Rate limiting applies within the current process and does not coordinate concurrent reconnaissance processes.

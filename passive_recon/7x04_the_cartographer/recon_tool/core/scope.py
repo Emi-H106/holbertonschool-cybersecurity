@@ -3,6 +3,7 @@
 
 import ipaddress
 import re
+import time
 
 from core.logger import get_logger
 
@@ -189,3 +190,16 @@ class ScopeGuard:
         self.require(target, "guarded operation")
 
         return operation(target, *args, **kwargs)
+
+    def rate_limit(self):
+        """Limit HTTP requests to two per second."""
+        interval = 0.5
+        now = time.monotonic()
+        previous = getattr(self, "_last_request", 0.0)
+
+        delay = interval - (now - previous)
+
+        if delay > 0:
+            time.sleep(delay)
+
+        self._last_request = time.monotonic()
