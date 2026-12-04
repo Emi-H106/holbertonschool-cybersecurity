@@ -118,7 +118,7 @@ class PortscanModule(ModuleBase):
         ]
 
     def run_nmap(self, state, address):
-        """Execute Nmap without a shell."""
+        """Execute Nmap and preserve partial scan results."""
         state.scope.require(address, "nmap execution")
 
         command = self.build_command(address)
@@ -145,24 +145,48 @@ class PortscanModule(ModuleBase):
                     )
                 )
 
+                self.logger.warning(
+                    "Scan failed for %s; preserving partial results",
+                    address
+                )
+
             return result.stdout or ""
 
         except subprocess.TimeoutExpired as error:
             self.record_error(
-                state, address, "Nmap timeout"
+                state,
+                address,
+                "Nmap timeout: {}".format(error)
             )
 
-            output = error.stdout or ""
+            partial_output = error.stdout or ""
 
-            if isinstance(output, bytes):
-                output = output.decode(
-                    "utf-8", errors="replace"
+            if isinstance(partial_output, bytes):
+                partial_output = partial_output.decode(
+                    "utf-8",
+                    errors="replace"
                 )
 
-            return output
+            self.logger.warning(
+                "Timeout for %s; preserving partial results",
+                address
+            )
+
+            return partial_output
 
         except OSError as error:
-            self.record_error(state, address, error)
+            self.record_error(
+                state,
+                address,
+                "Network or subprocess failure: {}".format(
+                    error
+                )
+            )
+
+            self.logger.warning(
+                "Preserving previously collected partial results"
+            )
+
             return ""
 
     def parse_port(self, element):
