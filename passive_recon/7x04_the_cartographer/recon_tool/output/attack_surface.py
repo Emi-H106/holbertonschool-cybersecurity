@@ -206,6 +206,19 @@ class AttackSurfaceGenerator:
         for asset in assets:
             self.normalize_confidence(asset)
 
+            # Preserve resolved network information.
+            asset["network"] = {
+                "hostnames": list(
+                    asset.get("hostnames", [])
+                ),
+                "resolved_ips": list(
+                    asset.get("ips", [])
+                ),
+                "open_ports": list(
+                    asset.get("ports", [])
+                )
+            }
+
             score, reasons = self.calculate_priority(
                 asset, now
             )
