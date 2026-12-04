@@ -72,3 +72,42 @@ Multiple matching sources strengthen a fingerprint. Contradictory findings must 
 The module does not execute JavaScript, authenticate, exploit vulnerabilities or automatically crawl discovered paths. HTTPS endpoints with untrusted certificates may remain unavailable to this module.
 
 Rate limiting applies within the current process and does not coordinate concurrent reconnaissance processes.
+
+## TLS and Certificate Module
+
+### Implementation choice
+
+The TLS module is implemented from scratch using Python's standard ssl library and cryptography for X.509 certificate parsing.
+
+This approach provides direct control over connection destinations, TLS handshakes, timeouts, rate limiting and certificate extraction without delegating scanning decisions to an external tool.
+
+### Collected information
+
+- Certificate subject and issuer.
+- DNS and IP Subject Alternative Names.
+- Certificate validity dates.
+- Signature algorithm and hash algorithm.
+- Certificate serial number and SHA-256 fingerprint.
+- Negotiated TLS protocol and cipher suite.
+- TLS 1.2 and TLS 1.3 compatibility.
+- Self-signed certificate indicators.
+
+### Scope and safety
+
+The module consumes TLS candidates from the port scan module. Connections are restricted to discovered and approved endpoints. TLS SNI preserves the original hostname.
+
+Every connection is rate-limited and uses a bounded socket timeout.
+
+External SAN references are recorded but never contacted. In-scope SAN names are recorded as discovery candidates, not automatically scanned.
+
+Certificate verification is disabled exclusively for certificate collection. This permits inspection of untrusted and self-signed certificates without treating them as trusted identities.
+
+### Limitations and residual risks
+
+The module relies on Python's SSL implementation, OpenSSL and cryptography for protocol negotiation and certificate parsing.
+
+The negotiated cipher does not represent the complete set of supported cipher suites. Protocol checks are limited to TLS 1.2 and TLS 1.3. Failed handshakes do not conclusively establish that a protocol is unsupported.
+
+The self-signed classification follows the exercise's subject-equals-issuer criterion. It does not independently verify the certificate's self-signature or validate the certificate chain.
+
+STARTTLS services and exhaustive cipher enumeration are outside the current implementation's coverage.

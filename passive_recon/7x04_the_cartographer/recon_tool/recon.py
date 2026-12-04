@@ -13,6 +13,7 @@ from modules.dns_module import DNSModule
 from modules.subdomain_module import SubdomainModule
 from modules.portscan_module import PortscanModule
 from modules.http_fingerprint import HTTPFingerprintModule
+from modules.tls_module import TLSModule
 
 
 AUTHORIZED_DOMAIN = "cartograph.example"
@@ -32,7 +33,10 @@ def main():
 
     parser.add_argument(
         "--module",
-        choices=["dns", "subdomain", "portscan", "http"],
+        choices=[
+            "dns", "subdomain", "portscan",
+            "http", "tls"
+        ],
         default="dns",
         help="Reconnaissance module to execute"
     )
@@ -56,16 +60,21 @@ def main():
     modules = [dns_module]
     selected = dns_module
 
-    if args.module in ("subdomain", "portscan", "http"):
+    if args.module in (
+            "subdomain", "portscan", "http", "tls"):
         selected = SubdomainModule()
         modules.append(selected)
 
-    if args.module in ("portscan", "http"):
+    if args.module in ("portscan", "http", "tls"):
         selected = PortscanModule()
         modules.append(selected)
 
     if args.module == "http":
         selected = HTTPFingerprintModule()
+        modules.append(selected)
+
+    if args.module == "tls":
+        selected = TLSModule()
         modules.append(selected)
 
     try:
