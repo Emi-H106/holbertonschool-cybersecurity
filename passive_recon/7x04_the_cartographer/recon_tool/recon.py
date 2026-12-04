@@ -8,15 +8,17 @@ from core.logger import get_logger
 from core.orchestrator import Orchestrator
 from core.scope import ScopeGuard
 from core.state import State
+
 from modules.dns_module import DNSModule
 from modules.subdomain_module import SubdomainModule
+from modules.portscan_module import PortscanModule
 
 
 AUTHORIZED_DOMAIN = "cartograph.example"
 
 
 def main():
-    """Parse arguments and execute the reconnaissance pipeline."""
+    """Run the requested reconnaissance module."""
     parser = argparse.ArgumentParser(
         description="Modular reconnaissance tool"
     )
@@ -29,7 +31,7 @@ def main():
 
     parser.add_argument(
         "--module",
-        choices=["dns", "subdomain"],
+        choices=["dns", "subdomain", "portscan"],
         default="dns",
         help="Reconnaissance module to execute"
     )
@@ -40,22 +42,35 @@ def main():
     domain = ScopeGuard.normalize(args.domain)
 
     if domain != AUTHORIZED_DOMAIN:
-        logger.error("Unauthorized domain: %s", domain)
+        logger.error(
+            "Unauthorized domain: %s", domain
+        )
         return 1
 
     state = State(domain)
-    scope = ScopeGuard(AUTHORIZED_DOMAIN, state)
+
+    scope = ScopeGuard(
+        AUTHORIZED_DOMAIN, state
+    )
 
     dns_module = DNSModule()
+
     modules = [dns_module]
     selected = dns_module
 
-    if args.module == "subdomain":
+    if args.module in ("subdomain", "portscan"):
         selected = SubdomainModule()
         modules.append(selected)
 
+    if args.module == "portscan":
+        selected = PortscanModule()
+        modules.append(selected)
+
     try:
-        orchestrator = Orchestrator(modules, scope)
+        orchestrator = Orchestrator(
+            modules, scope
+        )
+
         orchestrator.run(state)
 
         if selected.name in state.failed_modules:
