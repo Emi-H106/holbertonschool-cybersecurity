@@ -163,7 +163,7 @@ def test_non_resolving_domain():
     )
 
     assert result.returncode != 0
-    assert "Traceback" not in result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
     assert result.stdout.strip() == ""
 
     assert (
