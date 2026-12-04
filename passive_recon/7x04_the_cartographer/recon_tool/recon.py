@@ -7,6 +7,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import dns.exception
+import dns.resolver
+
 from core.logger import get_logger
 from core.state import State
 from core.scope import ScopeGuard
@@ -318,7 +321,80 @@ def run_full_pipeline(state, output_dir):
             "Attack surface map contains partial results"
         )
 
+    if not attack_map["assets"]:
+        LOGGER.warning(
+            "No correlated assets were found. "
+            "An empty attack surface map was generated."
+        )
+        return []
+
     return get_full_run_flags(attack_map)
+
+
+def check_domain_resolution(domain, scope):
+    """Check whether the authorized domain resolves."""
+    scope.require_dns_name(domain)
+
+    resolver = dns.resolver.Resolver(configure=False)
+
+    resolver.nameservers = ["127.0.0.1"]
+    resolver.timeout = 2
+    resolver.lifetime = 4
+
+    for record_type in ("A", "AAAA"):
+        try:
+            answers = resolver.resolve(
+                domain,
+                record_type,
+                search=False
+            )
+
+            if answers:
+                LOGGER.info(
+                    "Domain resolution successful: %s",
+                    domain
+                )
+
+                return True
+
+        except dns.resolver.NXDOMAIN:
+            LOGGER.error(
+                "Domain does not resolve: %s",
+                domain
+            )
+
+            return False
+
+        except dns.resolver.NoAnswer:
+            continue
+
+        except dns.exception.Timeout as error:
+            LOGGER.warning(
+                "DNS resolution timeout for %s: %s",
+                domain,
+                error
+            )
+
+        except dns.exception.DNSException as error:
+            LOGGER.warning(
+                "DNS resolution failed for %s: %s",
+                domain,
+                error
+            )
+
+        except OSError as error:
+            LOGGER.warning(
+                "DNS network failure for %s: %s",
+                domain,
+                error
+            )
+
+    LOGGER.error(
+        "Unable to resolve domain: %s",
+        domain
+    )
+
+    return False
 
 
 def main():
@@ -332,6 +408,7 @@ def main():
             "Unauthorized target domain: %s",
             domain
         )
+
         return 1
 
     try:
@@ -341,6 +418,10 @@ def main():
             domain,
             state=state
         )
+
+        # Reject non-resolving domains before active scans.
+        if not check_domain_resolution(domain, scope):
+            return 1
 
         modules = build_modules(args.module)
 
@@ -372,6 +453,14 @@ def main():
                     "Full pipeline incomplete: %s",
                     state.failed_modules
                 )
+
+                return 1
+
+            if not flags:
+                LOGGER.error(
+                    "No findings available for flag generation"
+                )
+
                 return 1
 
         else:
@@ -380,6 +469,7 @@ def main():
                     "Selected module failed: %s",
                     args.module
                 )
+
                 return 1
 
             selected = next(
@@ -398,13 +488,31 @@ def main():
         LOGGER.error(
             "Reconnaissance interrupted by user"
         )
+
         return 130
+
+    except TimeoutError as error:
+        LOGGER.error(
+            "Reconnaissance timeout: %s",
+            error
+        )
+
+        return 1
+
+    except OSError as error:
+        LOGGER.error(
+            "Network or filesystem failure: %s",
+            error
+        )
+
+        return 1
 
     except Exception as error:
         LOGGER.error(
             "Reconnaissance failed: %s",
             error
         )
+
         return 1
 
 

@@ -188,3 +188,43 @@ The entry point restricts execution to the authorized lab domain. Individual net
 Partial findings are preserved when possible. Module failures are recorded in the generated report.
 
 A complete TCP port scan may require significant execution time.
+
+## Robustness and Edge Case Handling
+
+The reconnaissance tool is designed to preserve available findings when individual operations fail.
+
+### Non-resolving domains
+
+The entry point verifies DNS resolution before starting the reconnaissance pipeline. DNS queries use the authorized lab resolver with bounded timeouts. Resolution failures produce clear error messages and a non-zero exit status without an uncontrolled traceback.
+
+Unauthorized domains are rejected before network operations.
+
+### Module timeouts
+
+The orchestrator catches module exceptions, records failures and continues executing independent modules. Modules whose required dependencies have failed are skipped.
+
+### Network failures and partial results
+
+The port scan module handles subprocess timeouts and malformed XML. Complete service records recovered from partial XML output are preserved in the shared state.
+
+Module failures and partial findings are included in the generated attack surface map.
+
+### Empty results
+
+The output generator supports empty correlated states and produces valid JSON and Markdown reports even when no assets are available.
+
+### Robustness testing
+
+Run the edge case tests with:
+
+```bash
+python3 -m tests.test_edge_cases
+```
+
+The tests cover scope rejection, DNS resolution failures, module timeouts, simulated network failures, partial nmap output, malformed XML, empty states and partial report generation.
+
+Mock objects are used to reproduce failures without depending on external network conditions or lab-specific fixture files.
+
+### Limitations
+
+Successful error handling does not guarantee complete reconnaissance coverage. Incomplete findings must be identified and considered during subsequent analysis.
