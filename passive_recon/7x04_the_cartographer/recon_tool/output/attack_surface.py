@@ -42,14 +42,14 @@ class AttackSurfaceGenerator:
             return False
 
     def calculate_priority(self, asset, now):
-        """Calculate a reconnaissance priority score."""
+        """Calculate priority scores and target justification."""
         score = 0
         reasons = []
 
-        labels = (
+        labels = [
             hostname.split(".")[0]
             for hostname in asset.get("hostnames", [])
-        )
+        ]
 
         keywords = (
             "admin", "internal", "management",
@@ -217,6 +217,35 @@ class AttackSurfaceGenerator:
                 "open_ports": list(
                     asset.get("ports", [])
                 )
+            }
+
+            # Preserve service and technology versions.
+            asset["versions"] = {
+                "services": [
+                    {
+                        "port": service.get("port"),
+                        "protocol": service.get("protocol"),
+                        "service": service.get("service"),
+                        "product": service.get("product"),
+                        "version": service.get("version"),
+                        "confidence": service.get(
+                            "confidence", "unknown"
+                        )
+                    }
+                    for service in asset.get("services", [])
+                    if service.get("version")
+                ],
+                "technologies": [
+                    {
+                        "technology": tech.get("technology"),
+                        "version": tech.get("version"),
+                        "confidence": tech.get(
+                            "confidence", "unknown"
+                        )
+                    }
+                    for tech in asset.get("technologies", [])
+                    if tech.get("version")
+                ]
             }
 
             score, reasons = self.calculate_priority(
