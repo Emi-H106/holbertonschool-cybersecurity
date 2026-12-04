@@ -2,6 +2,7 @@
 """Dependency-aware reconnaissance module orchestrator."""
 
 from collections import deque
+from subprocess import TimeoutExpired
 
 from core.logger import get_logger
 from core.module_base import ModuleBase
@@ -136,53 +137,129 @@ class Orchestrator:
             ]
 
             if missing:
-                reason = "Unsuccessful dependencies: {}".format(
+                reason = "Failed dependencies: {}".format(
                     ", ".join(missing)
                 )
 
-                self._record_failure(
-                    state, name, reason, "skipped"
+                self.logger.warning(
+                    "Skipping module %s: %s",
+                    name,
+                    reason
                 )
 
-                self.logger.warning("%s: %s", name, reason)
+                self._record_failure(
+                    state,
+                    name,
+                    reason,
+                    "skipped"
+                )
+
                 continue
 
             try:
                 self._check_module_scope(module, state)
 
-                self.logger.info("Starting module: %s", name)
+                self.logger.info(
+                    "Starting module: %s",
+                    name
+                )
 
                 module.run(state)
 
             except ScopeViolationError as error:
-                self._record_failure(
-                    state, name, str(error), "blocked"
-                )
-
                 self.logger.warning(
-                    "Module blocked: %s: %s", name, error
+                    "Module blocked: %s: %s",
+                    name,
+                    error
                 )
 
-            except Exception as error:
                 self._record_failure(
-                    state, name, str(error), "failed"
+                    state,
+                    name,
+                    str(error),
+                    "blocked"
                 )
+
+                continue
+
+            except (TimeoutError, TimeoutExpired) as error:
+                reason = "Module timeout: {}".format(error)
 
                 self.logger.error(
-                    "Module failed: %s: %s", name, error
+                    "Timeout in module %s: %s",
+                    name,
+                    error
                 )
 
-            else:
-                completed.add(name)
-                state.modules_executed.append(name)
+                self._record_failure(
+                    state,
+                    name,
+                    reason,
+                    "failed"
+                )
 
-                state.execution_history.append({
-                    "module": name,
-                    "status": "success"
-                })
+                self.logger.info(
+                    "Preserving partial results and "
+                    "continuing pipeline after timeout"
+                )
 
-                self.logger.info("Module completed: %s", name)
+                continue
 
-        self.logger.info("Pipeline execution completed")
+            except ConnectionError as error:
+                reason = "Network failure: {}".format(error)
+
+                self.logger.error(
+                    "Network failure in module %s: %s",
+                    name,
+                    error
+                )
+
+                self._record_failure(
+                    state,
+                    name,
+                    reason,
+                    "failed"
+                )
+
+                self.logger.info(
+                    "Preserving partial results and "
+                    "continuing pipeline after network failure"
+                )
+
+                continue
+
+            except Exception as error:
+                self.logger.error(
+                    "Module failed: %s: %s",
+                    name,
+                    error
+                )
+
+                self._record_failure(
+                    state,
+                    name,
+                    str(error),
+                    "failed"
+                )
+
+                continue
+
+            completed.add(name)
+
+            state.modules_executed.append(name)
+
+            state.execution_history.append({
+                "module": name,
+                "status": "success"
+            })
+
+            self.logger.info(
+                "Module completed: %s",
+                name
+            )
+
+        self.logger.info(
+            "Pipeline execution completed"
+        )
 
         return state
