@@ -141,3 +141,50 @@ Out-of-scope hostnames are excluded from the asset inventory. External certifica
 Ambiguous IP-only findings are not attributed to an individual virtual host without additional evidence. The asset-level confidence indicator does not independently validate every individual finding.
 
 The resulting records follow the provided attack-surface JSON schema and can be consumed by the output generator.
+
+## Full Reconnaissance Pipeline
+
+The `recon.py` script provides the main command-line entry point for the Cartographer reconnaissance tool.
+
+### Full execution
+
+```bash
+./recon.py --domain cartograph.example
+```
+
+The full pipeline executes the DNS, subdomain, port scan, HTTP fingerprinting and TLS modules according to their declared dependencies.
+
+The resulting shared state is processed by the correlation engine and passed to the attack surface generator.
+
+The tool produces:
+
+- `attack_surface.json`
+- `attack_surface.md`
+
+### Individual module execution
+
+Individual modules can be executed using the `--module` argument. Required dependencies are executed automatically.
+
+### Output and flags
+
+The full run prints three values to standard output:
+
+1. The highest-priority in-scope asset.
+2. The oldest observed technology release among versions with known release dates.
+3. The number of correlated in-scope assets.
+
+Diagnostic messages are written to standard error.
+
+### Version comparison limitations
+
+Technology versions are compared using an offline release-date reference. Version numbers from unrelated products are not directly comparable.
+
+Unknown release dates are logged rather than fabricated. Release age does not establish end-of-life status, exploitability or vulnerability severity.
+
+### Scope and failure handling
+
+The entry point restricts execution to the authorized lab domain. Individual network operations remain subject to the scope guard.
+
+Partial findings are preserved when possible. Module failures are recorded in the generated report.
+
+A complete TCP port scan may require significant execution time.

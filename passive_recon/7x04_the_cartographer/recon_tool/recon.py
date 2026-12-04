@@ -1,13 +1,17 @@
 #!/usr/bin/python3
-"""Command-line entry point for the reconnaissance tool."""
+"""Entry point for the Cartographer reconnaissance tool."""
 
 import argparse
+import json
 import sys
+from datetime import date
+from pathlib import Path
 
 from core.logger import get_logger
-from core.orchestrator import Orchestrator
-from core.scope import ScopeGuard
 from core.state import State
+from core.scope import ScopeGuard
+from core.orchestrator import Orchestrator
+from core.correlation import CorrelationEngine
 
 from modules.dns_module import DNSModule
 from modules.subdomain_module import SubdomainModule
@@ -15,14 +19,34 @@ from modules.portscan_module import PortscanModule
 from modules.http_fingerprint import HTTPFingerprintModule
 from modules.tls_module import TLSModule
 
+from output.attack_surface import AttackSurfaceGenerator
+
 
 AUTHORIZED_DOMAIN = "cartograph.example"
 
+OUTPUT_DIR = Path(__file__).resolve().parent
 
-def main():
-    """Run the requested reconnaissance module."""
+LOGGER = get_logger("recon")
+
+
+# Offline release-date reference.
+# These dates indicate release age, not vulnerability severity.
+RELEASE_DATES = {
+    ("nginx", "1.18.0"): date(2020, 4, 21),
+    ("django", "3.2.18"): date(2023, 2, 14),
+    ("openssh", "8.9p1"): date(2022, 2, 23),
+    ("jquery", "3.4.1"): date(2019, 5, 1),
+    ("jquery", "3.7.1"): date(2023, 8, 28),
+    ("php", "7.4.3"): date(2020, 2, 20)
+}
+
+
+def parse_arguments():
+    """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Modular reconnaissance tool"
+        description=(
+            "Cartographer modular reconnaissance tool"
+        )
     )
 
     parser.add_argument(
@@ -34,69 +58,354 @@ def main():
     parser.add_argument(
         "--module",
         choices=[
-            "dns", "subdomain", "portscan",
-            "http", "tls"
+            "dns",
+            "subdomain",
+            "portscan",
+            "http",
+            "tls",
+            "all"
         ],
-        default="dns",
-        help="Reconnaissance module to execute"
+        default="all",
+        help="Run a selected module or the full pipeline"
     )
 
-    args = parser.parse_args()
-    logger = get_logger("recon")
+    parser.add_argument(
+        "--output-dir",
+        default=str(OUTPUT_DIR),
+        help="Directory for generated attack surface maps"
+    )
 
-    domain = ScopeGuard.normalize(args.domain)
+    return parser.parse_args()
+
+
+def build_modules(selected):
+    """Instantiate modules required by the selected run."""
+    modules = [DNSModule()]
+
+    if selected in (
+            "subdomain", "portscan",
+            "http", "tls", "all"):
+        modules.append(SubdomainModule())
+
+    if selected in (
+            "portscan", "http", "tls", "all"):
+        modules.append(PortscanModule())
+
+    if selected in ("http", "all"):
+        modules.append(HTTPFingerprintModule())
+
+    if selected in ("tls", "all"):
+        modules.append(TLSModule())
+
+    return modules
+
+
+def get_priority_asset(assets):
+    """Return the highest-priority in-scope asset."""
+    candidates = [
+        asset for asset in assets
+        if asset.get("scope_status") == "in_scope"
+    ]
+
+    if not candidates:
+        raise ValueError(
+            "No in-scope assets available"
+        )
+
+    candidates.sort(
+        key=lambda asset: (
+            -asset.get("priority", 0),
+            asset["id"]
+        )
+    )
+
+    asset = candidates[0]
+    hostname = asset["id"]
+
+    services = [
+        service
+        for service in asset.get("services", [])
+        if service.get("status") == "open"
+    ]
+
+    nonstandard_web = sorted({
+        service["port"]
+        for service in services
+        if "http" in service.get(
+            "service", ""
+        ).lower()
+        and service["port"] not in (80, 443)
+    })
+
+    if nonstandard_web:
+        return "{}:{}".format(
+            hostname,
+            nonstandard_web[0]
+        )
+
+    ports = sorted(asset.get("ports", []))
+
+    for preferred in (443, 80):
+        if preferred in ports:
+            return "{}:{}".format(
+                hostname,
+                preferred
+            )
+
+    if ports:
+        return "{}:{}".format(
+            hostname,
+            ports[0]
+        )
+
+    return hostname
+
+
+def collect_versions(assets):
+    """Collect observed service and technology versions."""
+    versions = {}
+
+    for asset in assets:
+        if asset.get("scope_status") != "in_scope":
+            continue
+
+        for service in asset.get("services", []):
+            technology = (
+                service.get("product")
+                or service.get("service")
+            )
+
+            version = service.get("version")
+
+            if not technology or not version:
+                continue
+
+            key = (
+                str(technology).lower(),
+                str(version)
+            )
+
+            versions[key] = (
+                str(technology),
+                str(version)
+            )
+
+        for finding in asset.get("technologies", []):
+            technology = finding.get("technology")
+            version = finding.get("version")
+
+            if not technology or not version:
+                continue
+
+            key = (
+                str(technology).lower(),
+                str(version)
+            )
+
+            versions[key] = (
+                str(technology),
+                str(version)
+            )
+
+    return versions
+
+
+def get_outdated_technology(assets):
+    """Compare observed versions using known release dates."""
+    versions = collect_versions(assets)
+
+    candidates = []
+
+    for key, finding in versions.items():
+        released = RELEASE_DATES.get(key)
+
+        if released is None:
+            LOGGER.warning(
+                "Release date unknown: %s/%s",
+                finding[0],
+                finding[1]
+            )
+            continue
+
+        candidates.append((
+            released,
+            finding[0],
+            finding[1]
+        ))
+
+    if not candidates:
+        raise ValueError(
+            "No comparable technology release dates"
+        )
+
+    candidates.sort(
+        key=lambda item: (
+            item[0],
+            item[1].lower(),
+            item[2]
+        )
+    )
+
+    released, technology, version = candidates[0]
+
+    LOGGER.info(
+        "Oldest known release: %s/%s (%s)",
+        technology,
+        version,
+        released.isoformat()
+    )
+
+    return "{}/{}".format(
+        technology,
+        version
+    )
+
+
+def count_in_scope_assets(assets):
+    """Count correlated in-scope assets."""
+    return sum(
+        1 for asset in assets
+        if asset.get("scope_status") == "in_scope"
+    )
+
+
+def get_full_run_flags(attack_map):
+    """Extract the three flags from the final map."""
+    assets = attack_map["assets"]
+
+    return [
+        get_priority_asset(assets),
+        get_outdated_technology(assets),
+        str(count_in_scope_assets(assets))
+    ]
+
+
+def run_full_pipeline(state, output_dir):
+    """Correlate findings and generate both output files."""
+    LOGGER.info(
+        "Starting cross-module asset correlation"
+    )
+
+    correlation = CorrelationEngine()
+
+    assets = correlation.correlate(state)
+
+    generator = AttackSurfaceGenerator(
+        output_dir=output_dir
+    )
+
+    json_path, markdown_path = generator.generate(
+        state,
+        assets
+    )
+
+    LOGGER.info(
+        "JSON output: %s",
+        json_path
+    )
+
+    LOGGER.info(
+        "Markdown output: %s",
+        markdown_path
+    )
+
+    attack_map = json.loads(
+        json_path.read_text(encoding="utf-8")
+    )
+
+    if attack_map["run"].get("partial"):
+        LOGGER.warning(
+            "Attack surface map contains partial results"
+        )
+
+    return get_full_run_flags(attack_map)
+
+
+def main():
+    """Run the selected reconnaissance pipeline."""
+    args = parse_arguments()
+
+    domain = args.domain.strip().lower().rstrip(".")
 
     if domain != AUTHORIZED_DOMAIN:
-        logger.error(
-            "Unauthorized domain: %s", domain
+        LOGGER.error(
+            "Unauthorized target domain: %s",
+            domain
         )
         return 1
-
-    state = State(domain)
-    scope = ScopeGuard(AUTHORIZED_DOMAIN, state)
-
-    dns_module = DNSModule()
-
-    modules = [dns_module]
-    selected = dns_module
-
-    if args.module in (
-            "subdomain", "portscan", "http", "tls"):
-        selected = SubdomainModule()
-        modules.append(selected)
-
-    if args.module in ("portscan", "http", "tls"):
-        selected = PortscanModule()
-        modules.append(selected)
-
-    if args.module == "http":
-        selected = HTTPFingerprintModule()
-        modules.append(selected)
-
-    if args.module == "tls":
-        selected = TLSModule()
-        modules.append(selected)
 
     try:
-        orchestrator = Orchestrator(modules, scope)
+        state = State(domain)
+
+        scope = ScopeGuard(
+            domain,
+            state=state
+        )
+
+        modules = build_modules(args.module)
+
+        orchestrator = Orchestrator(
+            modules,
+            scope=scope
+        )
+
+        LOGGER.info(
+            "Starting reconnaissance for %s",
+            domain
+        )
+
+        LOGGER.info(
+            "Selected execution mode: %s",
+            args.module
+        )
+
         orchestrator.run(state)
 
-        if selected.name in state.failed_modules:
-            logger.error(
-                "Module failed: %s", selected.name
+        if args.module == "all":
+            flags = run_full_pipeline(
+                state,
+                args.output_dir
             )
-            return 1
 
-        for flag in selected.get_flags():
+            if state.failed_modules:
+                LOGGER.error(
+                    "Full pipeline incomplete: %s",
+                    state.failed_modules
+                )
+                return 1
+
+        else:
+            if args.module in state.failed_modules:
+                LOGGER.error(
+                    "Selected module failed: %s",
+                    args.module
+                )
+                return 1
+
+            selected = next(
+                module for module in modules
+                if module.name == args.module
+            )
+
+            flags = selected.get_flags()
+
+        for flag in flags:
             print(flag)
 
+        return 0
+
+    except KeyboardInterrupt:
+        LOGGER.error(
+            "Reconnaissance interrupted by user"
+        )
+        return 130
+
     except Exception as error:
-        logger.error(
-            "Reconnaissance failed: %s", error
+        LOGGER.error(
+            "Reconnaissance failed: %s",
+            error
         )
         return 1
-
-    return 0
 
 
 if __name__ == "__main__":
