@@ -162,23 +162,66 @@ def test_non_resolving_domain():
         check=False
     )
 
-    assert result.returncode != 0
+    assert result.returncode == 1, result.stderr
     assert "Traceback" not in result.stderr, result.stderr
     assert result.stdout.strip() == ""
 
     assert (
         "Unauthorized target domain"
         in result.stderr
-    )
+    ), result.stderr
 
 
 def test_dns_resolution_failure():
-    """Simulate NXDOMAIN for the authorized test target."""
+    """Simulate NXDOMAIN without external dependencies."""
     script = """
 import runpy
 import sys
-from unittest.mock import patch
-import dns.resolver
+import types
+from unittest.mock import Mock
+
+dns = types.ModuleType("dns")
+dns.__path__ = []
+
+exception = types.ModuleType("dns.exception")
+resolver = types.ModuleType("dns.resolver")
+
+
+class DNSException(Exception):
+    pass
+
+
+class Timeout(DNSException):
+    pass
+
+
+class NXDOMAIN(DNSException):
+    pass
+
+
+class NoAnswer(DNSException):
+    pass
+
+
+exception.DNSException = DNSException
+exception.Timeout = Timeout
+
+resolver.NXDOMAIN = NXDOMAIN
+resolver.NoAnswer = NoAnswer
+
+fake_resolver = Mock()
+fake_resolver.resolve.side_effect = NXDOMAIN()
+
+resolver.Resolver = Mock(
+    return_value=fake_resolver
+)
+
+dns.exception = exception
+dns.resolver = resolver
+
+sys.modules["dns"] = dns
+sys.modules["dns.exception"] = exception
+sys.modules["dns.resolver"] = resolver
 
 sys.argv = [
     "recon.py",
@@ -186,14 +229,18 @@ sys.argv = [
     "cartograph.example"
 ]
 
-with patch(
-    "dns.resolver.Resolver.resolve",
-    side_effect=dns.resolver.NXDOMAIN()
-):
+try:
     runpy.run_path(
         "recon.py",
         run_name="__main__"
     )
+except SystemExit as error:
+    fake_resolver.resolve.assert_called_once_with(
+        "cartograph.example",
+        "A",
+        search=False
+    )
+    raise
 """
 
     result = subprocess.run(
@@ -209,10 +256,14 @@ with patch(
         check=False
     )
 
-    assert result.returncode == 1
-    assert "Traceback" not in result.stderr
+    assert result.returncode == 1, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
     assert result.stdout.strip() == ""
-    assert "Domain does not resolve" in result.stderr
+
+    assert (
+        "Domain does not resolve"
+        in result.stderr
+    ), result.stderr
 
 
 def test_module_timeout():

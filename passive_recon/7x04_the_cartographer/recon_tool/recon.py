@@ -7,21 +7,11 @@ import sys
 from datetime import date
 from pathlib import Path
 
-import dns.exception
-import dns.resolver
-
 from core.logger import get_logger
 from core.state import State
 from core.scope import ScopeGuard
 from core.orchestrator import Orchestrator
 from core.correlation import CorrelationEngine
-
-from modules.dns_module import DNSModule
-from modules.subdomain_module import SubdomainModule
-from modules.portscan_module import PortscanModule
-from modules.http_fingerprint import HTTPFingerprintModule
-from modules.tls_module import TLSModule
-
 from output.attack_surface import AttackSurfaceGenerator
 
 
@@ -82,22 +72,32 @@ def parse_arguments():
 
 
 def build_modules(selected):
-    """Instantiate modules required by the selected run."""
+    """Instantiate modules using lazy imports."""
+    from modules.dns_module import DNSModule
+
     modules = [DNSModule()]
 
     if selected in (
             "subdomain", "portscan",
             "http", "tls", "all"):
+        from modules.subdomain_module import SubdomainModule
+
         modules.append(SubdomainModule())
 
     if selected in (
             "portscan", "http", "tls", "all"):
+        from modules.portscan_module import PortscanModule
+
         modules.append(PortscanModule())
 
     if selected in ("http", "all"):
+        from modules.http_fingerprint import HTTPFingerprintModule
+
         modules.append(HTTPFingerprintModule())
 
     if selected in ("tls", "all"):
+        from modules.tls_module import TLSModule
+
         modules.append(TLSModule())
 
     return modules
@@ -333,6 +333,9 @@ def run_full_pipeline(state, output_dir):
 
 def check_domain_resolution(domain, scope):
     """Check whether the authorized domain resolves."""
+    import dns.exception
+    import dns.resolver
+
     scope.require_dns_name(domain)
 
     resolver = dns.resolver.Resolver(configure=False)
@@ -403,6 +406,7 @@ def main():
 
     domain = args.domain.strip().lower().rstrip(".")
 
+    # Reject unauthorized domains before loading dependencies.
     if domain != AUTHORIZED_DOMAIN:
         LOGGER.error(
             "Unauthorized target domain: %s",
@@ -490,6 +494,15 @@ def main():
         )
 
         return 130
+
+    except ImportError as error:
+        LOGGER.error(
+            "Missing or incompatible dependency: %s. "
+            "Install the packages in requirements.txt.",
+            error
+        )
+
+        return 1
 
     except TimeoutError as error:
         LOGGER.error(
