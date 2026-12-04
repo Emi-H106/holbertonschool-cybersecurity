@@ -111,3 +111,33 @@ The negotiated cipher does not represent the complete set of supported cipher su
 The self-signed classification follows the exercise's subject-equals-issuer criterion. It does not independently verify the certificate's self-signature or validate the certificate chain.
 
 STARTTLS services and exhaustive cipher enumeration are outside the current implementation's coverage.
+
+## Correlation and Enrichment Engine
+
+The correlation engine transforms independent module findings into enriched asset records at the end of the reconnaissance pipeline.
+
+### Correlation strategy
+
+- Normalized hostnames are used as canonical asset identifiers.
+- Resolved IP addresses are indexed to associate IP-only findings with an unambiguous hostname.
+- Certificate SANs establish relationships between known assets.
+- DNS records, open ports, services, technologies and TLS certificates are collected into a unified asset record.
+- Evidence sources, confidence indicators, conflicts and partial-result markers are preserved.
+
+### False-positive prevention
+
+Shared IP addresses do not automatically establish asset identity. Multiple virtual hosts may use the same network endpoint while exposing different applications.
+
+Similarly, certificate SANs indicate certificate coverage rather than proof that all listed hostnames represent the same application.
+
+The engine therefore preserves shared-IP and certificate-SAN relationships without automatically merging distinct hostnames.
+
+### Scope and limitations
+
+Correlation operates entirely on existing shared state and performs no network requests.
+
+Out-of-scope hostnames are excluded from the asset inventory. External certificate SANs remain available as certificate evidence.
+
+Ambiguous IP-only findings are not attributed to an individual virtual host without additional evidence. The asset-level confidence indicator does not independently validate every individual finding.
+
+The resulting records follow the provided attack-surface JSON schema and can be consumed by the output generator.
