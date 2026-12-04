@@ -186,6 +186,9 @@ class TLSModule(ModuleBase):
             "not_after": (
                 cert.not_valid_after_utc.isoformat()
             ),
+            "expiry": (
+                cert.not_valid_after_utc.isoformat()
+            ),
             "signature_algorithm": (
                 signature.dotted_string
             ),
