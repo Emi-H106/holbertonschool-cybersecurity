@@ -36,7 +36,7 @@ class Orchestrator:
         self.modules[module.name] = module
 
     def _topological_sort(self):
-        """Resolve execution order using Kahn's algorithm."""
+        """Resolve dependencies and detect circular dependency cycles."""
         in_degree = {}
         graph = {}
 
@@ -73,6 +73,7 @@ class Orchestrator:
                 if in_degree[dependent] == 0:
                     queue.append(dependent)
 
+        # Detect a cycle caused by circular dependencies.
         if len(order) != len(self.modules):
             raise ValueError("Circular dependency detected")
 
