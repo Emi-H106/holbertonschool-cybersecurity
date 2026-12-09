@@ -13,8 +13,9 @@ EXTEND_OUTPUT=$(snmpwalk -v2c -c "${COMMUNITY}" "${TARGET}" \
     1.3.6.1.4.1.8072.1.3 2>/dev/null)
 
 SECRET=$(printf '%s\n%s\n' "${PROCESS_ARGS}" "${EXTEND_OUTPUT}" \
-    | grep -oE -- '--password [^ ]+' \
-    | awk '{print $2}' \
-    | head -n1)
+    | grep -- '--password' \
+    | sed -E 's/.*--password[[:space:]]+([^[:space:]"]+).*/\1/' \
+    | head -n 1 \
+    | cut -d' ' -f1)
 
 echo "${SECRET}"
