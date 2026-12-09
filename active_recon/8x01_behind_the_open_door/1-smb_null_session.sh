@@ -12,5 +12,10 @@ DOMAIN=$(rpcclient -U "" -N "${TARGET}" -c "lsaquery" 2>/dev/null \
     | awk -F': ' '{print $2}' \
     | tr -d '[:space:]')
 
+# User list is refused on a null session; attempted here and
+# recorded on stderr only, output does not affect stdout.
+rpcclient -U "" -N "${TARGET}" -c "enumdomusers" 1>&2 2>/dev/null
+rpcclient -U "" -N "${TARGET}" -c "querydispinfo" 1>&2 2>/dev/null
+
 echo "${SHARE}"
 echo "${DOMAIN}"
