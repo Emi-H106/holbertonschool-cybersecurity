@@ -15,7 +15,7 @@ EXTEND_OUTPUT=$(snmpwalk -v2c -c "${COMMUNITY}" "${TARGET}" \
 
 RESULT=$(printf '%s\n%s\n' "${TCP_CONN_TABLE}" "${EXTEND_OUTPUT}" \
     | grep "LISTEN" \
-    | grep -v "0.0.0.0\|:::" \
+    | grep "127\.0\.0\.1:" \
     | sed -E 's/.*127\.0\.0\.1:([0-9]+).*LISTEN[[:space:]]+([a-zA-Z0-9_-]+).*/\2\/\1/' \
     | head -n 1)
 
