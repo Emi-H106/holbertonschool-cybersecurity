@@ -1,6 +1,6 @@
 #!/bin/bash
 
-TARGET="directory.carmichael.lab"
+TARGET="${1:-${LDAP_TARGET:-directory.carmichael.lab}}"
 BASE_DN="dc=carmichael,dc=local"
 
 USER_COUNT=$(ldapsearch -x -H "ldap://${TARGET}" \
