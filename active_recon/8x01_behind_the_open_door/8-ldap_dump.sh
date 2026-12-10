@@ -3,33 +3,36 @@
 TARGET="${1:-${LDAP_TARGET:-directory.carmichael.lab}}"
 BASE_DN="dc=carmichael,dc=local"
 
-# Dump the full directory census: users, groups, OUs and computers
+# Dump the full directory census from the base DN: users, groups, OUs and computers
 USERS=$(ldapsearch -x -H "ldap://${TARGET}" \
-    -b "ou=people,${BASE_DN}" \
+    -b "${BASE_DN}" \
     "(objectClass=inetOrgPerson)" dn 2>/dev/null)
+
+GROUPS_DUMP=$(ldapsearch -x -H "ldap://${TARGET}" \
+    -b "${BASE_DN}" \
+    "(|(objectClass=groupOfNames)(objectClass=group)(objectClass=posixGroup))" dn cn member 2>/dev/null)
 
 OUS=$(ldapsearch -x -H "ldap://${TARGET}" \
     -b "${BASE_DN}" \
     "(objectClass=organizationalUnit)" dn 2>/dev/null)
 
 COMPUTERS=$(ldapsearch -x -H "ldap://${TARGET}" \
-    -b "ou=computers,${BASE_DN}" \
-    "(objectClass=device)" dn 2>/dev/null)
+    -b "${BASE_DN}" \
+    "(|(objectClass=device)(objectClass=computer))" dn 2>/dev/null)
 
 USER_COUNT=$(echo "${USERS}" | grep -c "^dn:")
 
-ADMIN_GROUPS=$(ldapsearch -x -H "ldap://${TARGET}" \
-    -b "ou=groups,${BASE_DN}" \
-    "(objectClass=groupOfNames)" cn 2>/dev/null \
-    | grep "^cn:" | awk '{print $2}' \
-    | grep -i "admin")
+ADMIN_GROUPS=$(echo "${GROUPS_DUMP}" | grep "^cn:" | awk '{print $2}' | grep -i "admin")
 
 GROUP_NAME=""
 for group in ${ADMIN_GROUPS}; do
-    MEMBERS=$(ldapsearch -x -H "ldap://${TARGET}" \
-        -b "ou=groups,${BASE_DN}" \
-        "(cn=${group})" member 2>/dev/null \
-        | grep "^member:" | sed 's/^member: //')
+    MEMBERS=$(echo "${GROUPS_DUMP}" \
+        | awk -v g="cn: ${group}" '
+            $0 == g {flag=1}
+            flag && /^member:/ {print}
+            flag && /^$/ {flag=0}
+        ' \
+        | sed 's/^member: //')
 
     ACTIVE_FOUND=0
     while IFS= read -r member_dn; do
