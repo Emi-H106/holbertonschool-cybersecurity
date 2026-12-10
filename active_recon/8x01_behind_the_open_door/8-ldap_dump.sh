@@ -3,10 +3,20 @@
 TARGET="${1:-${LDAP_TARGET:-directory.carmichael.lab}}"
 BASE_DN="dc=carmichael,dc=local"
 
-USER_COUNT=$(ldapsearch -x -H "ldap://${TARGET}" \
+# Dump the full directory census: users, groups, OUs and computers
+USERS=$(ldapsearch -x -H "ldap://${TARGET}" \
     -b "ou=people,${BASE_DN}" \
-    "(objectClass=inetOrgPerson)" dn 2>/dev/null \
-    | grep -c "^dn:")
+    "(objectClass=inetOrgPerson)" dn 2>/dev/null)
+
+OUS=$(ldapsearch -x -H "ldap://${TARGET}" \
+    -b "${BASE_DN}" \
+    "(objectClass=organizationalUnit)" dn 2>/dev/null)
+
+COMPUTERS=$(ldapsearch -x -H "ldap://${TARGET}" \
+    -b "ou=computers,${BASE_DN}" \
+    "(objectClass=device)" dn 2>/dev/null)
+
+USER_COUNT=$(echo "${USERS}" | grep -c "^dn:")
 
 ADMIN_GROUPS=$(ldapsearch -x -H "ldap://${TARGET}" \
     -b "ou=groups,${BASE_DN}" \
