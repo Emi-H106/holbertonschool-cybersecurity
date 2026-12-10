@@ -3,9 +3,8 @@
 TARGET="${1:-${LDAP_TARGET:-directory.carmichael.lab}}"
 BASE_DN="dc=carmichael,dc=local"
 
-# Query every user object via ldapsearch against the directory,
-# matching inetOrgPerson (OpenLDAP), person, or objectClass=user /
-# sAMAccountName (Active Directory style), and pull their description
+# Query every user object regardless of schema: inetOrgPerson (OpenLDAP),
+# person, or objectClass=user / sAMAccountName (Active Directory style)
 DESCRIPTIONS=$(ldapsearch -x -H "ldap://${TARGET}" \
     -b "${BASE_DN}" \
     "(|(objectClass=inetOrgPerson)(objectClass=person)(objectClass=user)(sAMAccountName=*))" \
@@ -15,8 +14,10 @@ DESCRIPTIONS=$(ldapsearch -x -H "ldap://${TARGET}" \
 
 # A credential-like description either explicitly mentions
 # password/pass/credential/pwd, or is already shaped as user:password
-RESULT=$(echo "${DESCRIPTIONS}" | grep -iE 'password|credential|pwd|pass'; \
-         echo "${DESCRIPTIONS}" | grep -E '^[a-zA-Z0-9_.-]+:[^ ]+$')
+RESULT=$(echo "${DESCRIPTIONS}" \
+    | grep -iE 'password|credential|pwd|pass' \
+    ; echo "${DESCRIPTIONS}" \
+    | grep -E '^[a-zA-Z0-9_.-]+:[^ ]+$')
 
 RESULT=$(echo "${RESULT}" | grep -E '^[a-zA-Z0-9_.-]+:[^ ]+$' | head -n1)
 
