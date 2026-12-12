@@ -17,6 +17,11 @@ from urllib.parse import urljoin
 
 import requests
 
+# Each step reuses the logic of an earlier tool, in order:
+#   Step 1  find_vhost   -> 3-vhost_finder.py (vhost_finder)
+#   Step 2  step_js      -> 4-js_recon.py
+#   Step 2b step_api     -> 6-api_mapper.py
+#   Step 3  step_param   -> 7-param_finder.py
 USER_AGENT = "Ridgeline-Recon/1.0 (authorised enumeration)"
 TIMEOUT = 8
 START = "http://driftwood.example"
@@ -71,7 +76,7 @@ def fetch_host(session, host, path="/"):
     return resp
 
 
-def step_vhost(session):
+def find_vhost(session):
     """Step 1: find the admin/dev virtual host by response differential."""
     probes = []
     for _ in range(3):
@@ -189,7 +194,7 @@ def main():
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
 
-    host = step_vhost(session)
+    host = find_vhost(session)
     if not host:
         print("[-] chain broke: no admin vhost found", file=sys.stderr)
         sys.exit(1)
