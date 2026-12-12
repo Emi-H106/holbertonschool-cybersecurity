@@ -92,23 +92,48 @@ def breaks_signature(soft_404, status, length, text):
     return False
 
 
-def infer_extensions(headers, text):
-    """Infer file extensions from the technology the responses reveal."""
-    exts = set()
+# Map an observed technology signature to the extensions it implies,
+# instead of one universal blind list tried against every server.
+TECH_EXTENSIONS = {
+    "php": (".php", ".phps"),
+    "asp": (".aspx", ".asp"),
+    "jsp": (".jsp",),
+    "python": (".py",),
+    "node": (".js",),
+}
+# Extensions always worth a look (leaked backups, notes, static pages).
+GENERIC_EXTENSIONS = (".bak", ".txt", ".html")
+
+
+def detect_technologies(headers, text):
+    """Return the technology keys visible in the response."""
     stack = " ".join([
         headers.get("Server", ""),
         headers.get("X-Powered-By", ""),
         headers.get("Set-Cookie", ""),
     ]).lower()
+    found = set()
     if "php" in stack or ".php" in text.lower() or "phpsessid" in stack:
-        exts.add(".php")
+        found.add("php")
     if "asp" in stack or ".aspx" in text.lower():
-        exts.add(".aspx")
-    for found in re.findall(r"\.([a-z0-9]{2,4})\b", text.lower()):
-        if found in ("php", "html", "json", "txt", "bak", "xml", "cfg"):
-            exts.add("." + found)
-    exts.update((".bak", ".txt", ".html"))
-    return sorted(exts)
+        found.add("asp")
+    if "jsp" in stack or "jsessionid" in stack:
+        found.add("jsp")
+    if "python" in stack or "werkzeug" in stack or "django" in stack:
+        found.add("python")
+    if "express" in stack or "node" in stack:
+        found.add("node")
+    return found
+
+
+def infer_extensions(headers, text):
+    """Map observed technology to extensions via the tech_extensions dict."""
+    tech_extensions = dict(TECH_EXTENSIONS)
+    extension_map = set()
+    for tech in detect_technologies(headers, text):
+        extension_map.update(tech_extensions[tech])
+    extension_map.update(GENERIC_EXTENSIONS)
+    return sorted(extension_map)
 
 
 def looks_like_dir(status, headers, word):
