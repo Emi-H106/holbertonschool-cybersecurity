@@ -9,8 +9,8 @@ only the responses that break that signature.
 """
 import os
 import re
-import secrets
 import sys
+import uuid
 from collections import Counter
 
 import requests
@@ -18,6 +18,7 @@ import requests
 USER_AGENT = "Ridgeline-Recon/1.0 (authorised enumeration)"
 TIMEOUT = 5
 BASELINE_PROBES = 4
+PROBE_SUFFIXES = ("", ".php", "/", ".html")
 LENGTH_MARGIN = 32
 DEFAULT_WORDLIST = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
@@ -53,12 +54,17 @@ def fingerprint(text):
     return ""
 
 
-def build_signature(session, base):
-    """Probe random paths and model the not-found response."""
-    probes = []
+def impossible_paths():
+    """Generate random uuid-based paths that cannot exist on the target."""
     for i in range(BASELINE_PROBES):
-        token = secrets.token_hex(8)
-        path = token + (".php" if i % 2 else "")
+        suffix = PROBE_SUFFIXES[i % len(PROBE_SUFFIXES)]
+        yield uuid.uuid4().hex + suffix
+
+
+def baseline_not_found(session, base):
+    """Request impossible paths and model the soft_404 response."""
+    probes = []
+    for path in impossible_paths():
         result = fetch(session, base, path)
         if result is None:
             return None
@@ -76,13 +82,14 @@ def build_signature(session, base):
     }
 
 
-def breaks_signature(sig, status, length, text):
-    """True when a response differs from the soft-404 model."""
-    if status != sig["status"]:
+def breaks_signature(soft_404, status, length, text):
+    """True when a response differs from the soft_404 baseline."""
+    if status != soft_404["status"]:
         return True
-    if abs(length - sig["length"]) > sig["spread"] + LENGTH_MARGIN:
+    margin = soft_404["spread"] + LENGTH_MARGIN
+    if abs(length - soft_404["length"]) > margin:
         return True
-    if sig["fp"] and sig["fp"] not in text.lower():
+    if soft_404["fp"] and soft_404["fp"] not in text.lower():
         return True
     return False
 
@@ -116,12 +123,12 @@ def main():
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
 
-    sig = build_signature(session, base)
-    if sig is None:
+    soft_404 = baseline_not_found(session, base)
+    if soft_404 is None:
         print("[-] cannot reach {}".format(base), file=sys.stderr)
         sys.exit(1)
     print('[*] soft-404 signature: {} len={} fp="{}"'.format(
-        sig["status"], sig["length"], sig["fp"]))
+        soft_404["status"], soft_404["length"], soft_404["fp"]))
 
     failures = 0
     for word in words:
@@ -130,7 +137,7 @@ def main():
             failures += 1
             continue
         status, length, text = result
-        if breaks_signature(sig, status, length, text):
+        if breaks_signature(soft_404, status, length, text):
             print("[+] {:<16} {} len={:<5} (breaks signature)".format(
                 "/" + word, status, length))
     if failures:
@@ -139,4 +146,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
