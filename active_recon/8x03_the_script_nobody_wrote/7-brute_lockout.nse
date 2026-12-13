@@ -3,6 +3,7 @@ local creds = require "creds"
 local nmap = require "nmap"
 local shortport = require "shortport"
 local stdnse = require "stdnse"
+local unpwdb = require "unpwdb"
 
 description = [[
 Lockout-aware credential auditing for the Talvi management service. The
@@ -25,7 +26,7 @@ accounts are written to the Nmap registry. EXPLOIT is never performed.
 -- |   Accounts:
 -- |_    backup-admin:Tallinn#2022 - Valid credentials (no lockout triggered)
 
-author = "Your Name"
+author = "name"
 license = "Same as Nmap--See https://nmap.org/book/man-legal.html"
 categories = {"auth", "intrusive"}
 
