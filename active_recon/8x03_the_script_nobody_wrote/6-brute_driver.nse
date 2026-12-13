@@ -9,14 +9,12 @@ Credential auditing for the Talvi management service, implementing the
 brute library Driver contract. The Driver connects, sends AUTH <user>
 <pass> for each candidate supplied by unpwdb through the brute engine, and
 returns a creds.Account on AUTH-OK or a brute.Error otherwise. Valid
-accounts are recorded through creds.
+accounts are recorded through creds and written to the Nmap registry.
 ]]
 
 ---
 -- @usage
--- nmap -sT -Pn -p 9700 --script ./6-brute_driver.nse \
---   --script-args userdb=wordlists/task6-users.txt,passdb=wordlists/task6-passwords.txt \
---   talvi.example
+-- nmap -sT -Pn -p 9700 --script ./6-brute_driver.nse --script-args userdb=wordlists/task6-users.txt,passdb=wordlists/task6-passwords.txt talvi.example
 --
 -- @output
 -- PORT     STATE SERVICE
@@ -71,6 +69,11 @@ function Driver:login(username, password)
   stdnse.debug1("AUTH %s/%s -> %s", username, password, data)
 
   if data:match("AUTH%-OK") then
+    -- Record the hit in the Nmap registry for Task 8 consolidation
+    nmap.registry.talvi = nmap.registry.talvi or {}
+    nmap.registry.talvi[self.host.ip] = nmap.registry.talvi[self.host.ip] or {}
+    nmap.registry.talvi[self.host.ip].creds = nmap.registry.talvi[self.host.ip].creds or {}
+    table.insert(nmap.registry.talvi[self.host.ip].creds, username .. ":" .. password)
     return true, creds.Account:new(username, password, creds.State.VALID)
   end
 
