@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Normalize provided scanner reports into the Aurum Pay unified schema.
 
-Task 1 parses Nikto, Task 2 adds OpenVAS. Task 3 adds Nessus.
+Task 1 parses Nikto, Task 2 adds OpenVAS, Task 3 adds Nessus.
 The scanners are never run or wrapped: only their reports are read.
 """
 import json
@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 OUT_FILE = os.path.join("outputs", "normalized.json")
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
 IP_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
+PATH_RE = re.compile(r"(?<![\w:/])/[A-Za-z][\w.\-/]*")
 
 # Nikto check classes documented as noisy / false-positive prone
 # (reference/SCANNER_FORMAT_NOTES.md)
@@ -39,6 +40,14 @@ NIKTO_RATING = {
 # OpenVAS: confidence comes from the scanner's own Quality of Detection.
 # With no QoD reported there is no evidence either way: neutral value.
 OPENVAS_NO_QOD_CONFIDENCE = 0.50
+
+# Nessus: credentialed scan. Observed plugin output is evidence.
+NESSUS_EVIDENCE_CONFIDENCE = 0.90
+NESSUS_NO_EVIDENCE_CONFIDENCE = 0.60
+# Nessus native 0-4 scale, used only when no CVSS score is reported
+NESSUS_SEVERITY = {
+    "0": "info", "1": "low", "2": "medium", "3": "high", "4": "critical",
+}
 
 
 def text_of(parent, tag):
@@ -201,9 +210,88 @@ def parse_openvas(root):
     return findings
 
 
+def host_tags(report_host):
+    """Return the HostProperties tags of a Nessus ReportHost as a dict."""
+    tags = {}
+    props = report_host.find("HostProperties")
+    if props is not None:
+        for tag in props.iter("tag"):
+            tags[tag.get("name")] = (tag.text or "").strip()
+    return tags
+
+
+def nessus_cvss(item):
+    """Return (cvss block, base score), preferring v4.0 then v3.1."""
+    v4 = text_of(item, "cvss4_vector")
+    if v4:
+        score = to_float(text_of(item, "cvss4_base_score"))
+        if score is None:
+            score = to_float(text_of(item, "cvss_base_score"))
+        return cvss_block(v4, score), score
+    v3 = text_of(item, "cvss3_vector")
+    if v3:
+        score = to_float(text_of(item, "cvss3_base_score"))
+        return cvss_block(v3, score), score
+    return None, to_float(text_of(item, "cvss_base_score"))
+
+
+def parse_nessus(root):
+    """Parse a .nessus (NessusClientData_v2) report into unified findings."""
+    findings = []
+    seen = set()
+    for host in root.iter("ReportHost"):
+        tags = host_tags(host)
+        ip = tags.get("host-ip") or None
+        asset = tags.get("host-fqdn") or host.get("name") or ip or "unknown"
+        for item in host.iter("ReportItem"):
+            block, score = nessus_cvss(item)
+            if score is not None:
+                severity = map_severity(score)
+            else:
+                severity = NESSUS_SEVERITY.get(item.get("severity", "0"),
+                                               "info")
+            output = text_of(item, "plugin_output")
+            confidence = NESSUS_EVIDENCE_CONFIDENCE if output \
+                else NESSUS_NO_EVIDENCE_CONFIDENCE
+            name = item.get("pluginName", "")
+            desc = text_of(item, "description") or name
+            cves = {c.text.strip().upper() for c in item.iter("cve")
+                    if c.text}
+            cves.update(c.upper() for c in CVE_RE.findall(desc))
+            plugin = item.get("pluginID", "")
+            fid = "F-NES-{:03d}".format(int(plugin)) if plugin.isdigit() \
+                else "F-NES-{}".format(plugin or "X")
+            if fid in seen:
+                fid = "{}-{}".format(fid, ip or asset)
+            seen.add(fid)
+            port = item.get("port", "")
+            port = int(port) if port.isdigit() and port != "0" else None
+            path = PATH_RE.search(output) or PATH_RE.search(desc)
+            findings.append({
+                "id": fid,
+                "asset": asset,
+                "asset_ip": ip,
+                "port": port,
+                "protocol": item.get("protocol") or None,
+                "service": item.get("svc_name") or None,
+                "source": "nessus",
+                "source_id": plugin or None,
+                "title": name or None,
+                "description": desc,
+                "severity": severity,
+                "confidence": confidence,
+                "cve": sorted(cves),
+                "location": path.group(0) if path else None,
+                "cvss": block,
+                "references": text_of(item, "see_also").split(),
+            })
+    return findings
+
+
 PARSERS = {
     "niktoscan": parse_nikto,
     "report": parse_openvas,
+    "NessusClientData_v2": parse_nessus,
 }
 
 
