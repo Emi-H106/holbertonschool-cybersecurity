@@ -5,6 +5,8 @@ Each merged finding from 4-correlate.py becomes trusted,
 suspected_false_positive or needs_verification, with the signal that
 decided it: cross-scanner contradiction, conflict with the asset model
 or known coverage, and the low-confidence tags from normalization.
+The needs_verification set is also written to needs_verification.json
+for 7-verify.py.
 """
 import json
 import os
@@ -12,6 +14,7 @@ import sys
 
 DEFAULT_IN = os.path.join("outputs", "correlated.json")
 OUT_FILE = os.path.join("outputs", "triaged.json")
+NEEDS_FILE = os.path.join("outputs", "needs_verification.json")
 ASSET_MODEL = os.path.join("context", "asset_model.json")
 SOURCE_ORDER = ("nikto", "openvas", "nessus")
 SEVERITY_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -134,6 +137,9 @@ def main():
     if os.path.isdir("outputs"):
         with open(OUT_FILE, "w") as handle:
             handle.write(output + "\n")
+        pending = [t for t in triaged if t["triage"] == "needs_verification"]
+        with open(NEEDS_FILE, "w") as handle:
+            handle.write(json.dumps(pending, indent=2) + "\n")
 
 
 if __name__ == "__main__":

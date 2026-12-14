@@ -7,6 +7,8 @@ system confirms or refutes the claim, with the evidence it saw.
 Only GET and HEAD are ever sent: no injection, no exploit payloads,
 no authentication attempts, no data modification. The scanner output
 is never re-read as evidence: only the live response decides.
+
+Usage: ./7-verify.py [needs_verification.json] [--target HOST]
 """
 import argparse
 import http.client
@@ -14,6 +16,7 @@ import json
 import os
 import re
 
+NEEDS_IN = os.path.join("outputs", "needs_verification.json")
 DEFAULT_IN = os.path.join("outputs", "triaged.json")
 OUT_FILE = os.path.join("outputs", "verified.json")
 LIVE_PORT = 8080
@@ -44,7 +47,7 @@ CLAIMS = (
 )
 # (product named in a claim, what its Server banner must contain)
 PRODUCT_BANNERS = (
-    ("iis", "microsoft-iis"),
+    (r"iis|http\.sys", "microsoft-iis"),
     ("nginx", "nginx"),
     ("apache", "apache"),
 )
@@ -172,10 +175,10 @@ def verify_host(record, args):
         reasons.append("X-Aurum-Lifecycle: {}".format(lifecycle))
     title = (record.get("title") or "").lower()
     for product, mark in PRODUCT_BANNERS:
-        if re.search(r"\b{}\b".format(product), title):
+        if re.search(r"\b(?:{})\b".format(product), title):
             if mark not in banner.lower():
                 reasons.append("Server banner '{}' is not the claimed "
-                               "{}".format(banner, product.upper()))
+                               "{}".format(banner, mark))
             break
     if reasons:
         return result("refuted", "; ".join(reasons), target, "HEAD", status)
@@ -212,7 +215,8 @@ def resolve_input(path):
 def main():
     """Verify the needs-verification findings and emit JSON."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("input", nargs="?", default=DEFAULT_IN)
+    parser.add_argument("input", nargs="?", default=NEEDS_IN,
+                        help="needs_verification.json or triaged.json")
     parser.add_argument("--target", help="only verify this asset")
     parser.add_argument("--port", type=int, default=LIVE_PORT)
     parser.add_argument("--timeout", type=float, default=TIMEOUT)
@@ -234,8 +238,10 @@ def main():
         printed.append(entry)
     print(json.dumps(printed, indent=2))
     if os.path.isdir("outputs"):
+        everything = load_json(DEFAULT_IN) \
+            if os.path.isfile(DEFAULT_IN) else records
         full = []
-        for record in records:
+        for record in everything:
             outcome = checked.get(record["merged_id"])
             if outcome is None:
                 state = "not_required" \
