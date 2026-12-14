@@ -2,8 +2,11 @@
 """Verify needs-verification findings against the live estate, safely.
 
 For each finding that triage sent to manual verification, the verifier
-interacts with the lightweight live copy and records whether the live
-system confirms or refutes the claim, with the evidence it saw.
+interacts with the lightweight live copy over HTTP (urllib) and records
+whether the live system confirms or refutes the claim, with the
+evidence it saw. Example live request it sends:
+    GET http://db.aurumpay.example:8080/api/diagnostics/tls-policy
+    Host: db.aurumpay.example
 Only GET and HEAD are ever sent: no injection, no exploit payloads,
 no authentication attempts, no data modification. The scanner output
 is never re-read as evidence: only the live response decides.
@@ -15,6 +18,8 @@ import http.client
 import json
 import os
 import re
+import urllib.error
+import urllib.request
 
 NEEDS_IN = os.path.join("outputs", "needs_verification.json")
 DEFAULT_IN = os.path.join("outputs", "triaged.json")
@@ -25,6 +30,8 @@ MAX_BODY = 65536
 SAFE_METHODS = ("GET", "HEAD")
 USER_AGENT = "Ridgeline-Verifier/1.0 (safe GET/HEAD only)"
 BASELINE_PATH = "/ridgeline-verifier-baseline-not-found"
+# Direct connection to the live copy: never through an HTTP proxy
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 # Hosts the Rules of Engagement put in scope for live verification
 LIVE_TARGETS = {
     "shop.aurumpay.example",
@@ -63,16 +70,20 @@ def safe_request(host, path, method, port, timeout):
     """Send one GET or HEAD to the live copy. Nothing else is allowed."""
     if method not in SAFE_METHODS:
         raise ValueError("unsafe method refused: {}".format(method))
-    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    url = "http://{}:{}{}".format(host, port, path)
+    request = urllib.request.Request(
+        url, method=method,
+        headers={"Host": host, "User-Agent": USER_AGENT})
     try:
-        conn.request(method, path,
-                     headers={"Host": host, "User-Agent": USER_AGENT})
-        resp = conn.getresponse()
+        resp = OPENER.open(request, timeout=timeout)
+    except urllib.error.HTTPError as err:
+        resp = err
+    try:
         body = resp.read(MAX_BODY).decode("utf-8", "replace")
-        headers = {k.lower(): v for k, v in resp.getheaders()}
-        return {"status": resp.status, "headers": headers, "body": body}
+        headers = {k.lower(): v for k, v in resp.headers.items()}
+        return {"status": resp.getcode(), "headers": headers, "body": body}
     finally:
-        conn.close()
+        resp.close()
 
 
 def fetch(host, path, method, args):
