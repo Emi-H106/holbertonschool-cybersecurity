@@ -4,6 +4,8 @@
 Reads the unified findings from 1-normalizer.py and merges those that
 describe the same underlying vulnerability on the same asset, matching
 on shared CVE or on the same service and flaw, never on titles alone.
+Each merged finding is then classified as agreed, contested or unique,
+and genuine single-scanner findings are flagged as coverage gaps.
 """
 import json
 import os
@@ -21,6 +23,13 @@ SEVERITY_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 TEXT_MATCH_THRESHOLD = 0.6
 STOPWORDS = {"the", "and", "for", "not", "with", "from", "this", "that",
              "remote", "host", "server", "service", "detected", "found"}
+# Scanners that report one flaw but rate it this many levels apart
+# contradict each other.
+CONTRADICTION_GAP = 2
+# A coverage gap is a unique finding that is a real vulnerability with
+# strong evidence from its own scanner, on an asset the others scanned.
+GAP_MIN_SEVERITY = "medium"
+GAP_MIN_CONFIDENCE = 0.85
 
 
 def load_json(path):
@@ -134,35 +143,84 @@ def merge(group):
     title = next((m["title"] for m in members
                   if m.get("title") and m["source"] != "nikto"),
                  members[0].get("description"))
-    reported = {m["source"] for m in members}
+    rated = {m["source"]: m["severity"] for m in members}
     return {
         "asset": members[0]["_asset"],
         "asset_ip": first(members, "asset_ip"),
         "port": first(members, "port"),
         "service": first(members, "service"),
         "cve": sorted({c for m in members for c in m.get("cve") or []}),
-        "sources": [s for s in SOURCE_ORDER if s in reported],
+        "sources": [s for s in SOURCE_ORDER if s in rated],
+        "source_severity": {s: rated[s] for s in SOURCE_ORDER
+                            if s in rated},
         "members": sorted(m["id"] for m in members),
         "title": title,
-        "severity": max((m["severity"] for m in members),
-                        key=SEVERITY_RANK.get),
+        "severity": max(rated.values(), key=SEVERITY_RANK.get),
         "confidence": combined_confidence(members),
         "cvss": best_cvss(members),
         "location": first(members, "location"),
     }
 
 
+def scanner_coverage(findings):
+    """Record which assets and asset:port surfaces each scanner examined."""
+    coverage = {}
+    for finding in findings:
+        seen = coverage.setdefault(finding["source"],
+                                   {"assets": set(), "surfaces": set()})
+        seen["assets"].add(finding["_asset"])
+        if finding.get("port") is not None:
+            seen["surfaces"].add((finding["_asset"], finding["port"]))
+    return coverage
+
+
+def classify(record, coverage):
+    """Return agreed, contested or unique for one merged finding."""
+    if len(record["sources"]) > 1:
+        ranks = [SEVERITY_RANK[s] for s in record["source_severity"].values()]
+        if max(ranks) - min(ranks) >= CONTRADICTION_GAP:
+            return "contested"
+        return "agreed"
+    if record["severity"] == "info" or record["port"] is None:
+        return "unique"
+    surface = (record["asset"], record["port"])
+    for source, seen in coverage.items():
+        if source not in record["sources"] and surface in seen["surfaces"]:
+            return "contested"
+    return "unique"
+
+
+def is_coverage_gap(record, classification, coverage):
+    """A genuine unique finding the other scanners should have caught."""
+    if classification != "unique":
+        return False
+    if SEVERITY_RANK[record["severity"]] < SEVERITY_RANK[GAP_MIN_SEVERITY]:
+        return False
+    if record["confidence"] < GAP_MIN_CONFIDENCE:
+        return False
+    return any(record["asset"] in seen["assets"]
+               for source, seen in coverage.items()
+               if source not in record["sources"])
+
+
 def correlate(findings, aliases):
-    """Merge normalized findings and give each merged flaw a stable id."""
+    """Merge, classify and give each merged flaw a stable id."""
     for finding in findings:
         finding["_asset"] = canonical_asset(finding, aliases)
         finding["_tokens"] = flaw_tokens(finding)
+    coverage = scanner_coverage(findings)
     merged = [merge(group) for group in group_findings(findings)]
     merged.sort(key=lambda m: (m["asset"], m["port"] or 0,
                                m["members"][0]))
     result = []
     for number, record in enumerate(merged, 1):
-        entry = {"merged_id": "V-{:04d}".format(number)}
+        classification = classify(record, coverage)
+        entry = {
+            "merged_id": "V-{:04d}".format(number),
+            "classification": classification,
+            "coverage_gap": is_coverage_gap(record, classification,
+                                            coverage),
+        }
         entry.update(record)
         result.append(entry)
     return result
