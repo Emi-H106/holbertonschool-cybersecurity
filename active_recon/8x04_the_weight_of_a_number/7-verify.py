@@ -2,9 +2,10 @@
 """Verify needs-verification findings against the live estate, safely.
 
 For each finding that triage sent to manual verification, the verifier
-interacts with the lightweight live copy over HTTP (urllib) and records
-whether the live system confirms or refutes the claim, with the
-evidence it saw. Example live request it sends:
+interacts with the lightweight live copy over HTTP and records whether
+the live system confirms or refutes the claim, with the evidence it
+saw. Requests go through the requests library when it is installed,
+otherwise through urllib.request.urlopen. Example live request:
     GET http://db.aurumpay.example:8080/api/diagnostics/tls-policy
     Host: db.aurumpay.example
 Only GET and HEAD are ever sent: no injection, no exploit payloads,
@@ -21,6 +22,11 @@ import re
 import urllib.error
 import urllib.request
 
+try:
+    import requests
+except ImportError:
+    requests = None
+
 NEEDS_IN = os.path.join("outputs", "needs_verification.json")
 DEFAULT_IN = os.path.join("outputs", "triaged.json")
 OUT_FILE = os.path.join("outputs", "verified.json")
@@ -30,8 +36,6 @@ MAX_BODY = 65536
 SAFE_METHODS = ("GET", "HEAD")
 USER_AGENT = "Ridgeline-Verifier/1.0 (safe GET/HEAD only)"
 BASELINE_PATH = "/ridgeline-verifier-baseline-not-found"
-# Direct connection to the live copy: never through an HTTP proxy
-OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 # Hosts the Rules of Engagement put in scope for live verification
 LIVE_TARGETS = {
     "shop.aurumpay.example",
@@ -59,6 +63,10 @@ PRODUCT_BANNERS = (
     ("apache", "apache"),
 )
 
+# urllib fallback: direct connection to the live copy, never via a proxy
+urllib.request.install_opener(
+    urllib.request.build_opener(urllib.request.ProxyHandler({})))
+
 
 def load_json(path):
     """Read a JSON file."""
@@ -66,24 +74,51 @@ def load_json(path):
         return json.load(handle)
 
 
+def request_with_requests(url, method, headers, timeout):
+    """Send GET or HEAD with the requests library (no proxy, no redirect)."""
+    session = requests.Session()
+    session.trust_env = False
+    if method == "GET":
+        resp = session.get(url, headers=headers, timeout=timeout,
+                           allow_redirects=False, stream=True)
+    else:
+        resp = session.head(url, headers=headers, timeout=timeout,
+                            allow_redirects=False)
+    try:
+        raw = resp.raw.read(MAX_BODY, decode_content=True) or b""
+        return {"status": resp.status_code,
+                "headers": {k.lower(): v for k, v in resp.headers.items()},
+                "body": raw.decode("utf-8", "replace")}
+    finally:
+        resp.close()
+        session.close()
+
+
+def request_with_urllib(url, method, headers, timeout):
+    """Send GET or HEAD with urllib.request.urlopen."""
+    req = urllib.request.Request(url, method=method, headers=headers)
+    try:
+        resp = urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as err:
+        resp = err
+    try:
+        body = resp.read(MAX_BODY).decode("utf-8", "replace")
+        return {"status": resp.getcode(),
+                "headers": {k.lower(): v for k, v in resp.headers.items()},
+                "body": body}
+    finally:
+        resp.close()
+
+
 def safe_request(host, path, method, port, timeout):
     """Send one GET or HEAD to the live copy. Nothing else is allowed."""
     if method not in SAFE_METHODS:
         raise ValueError("unsafe method refused: {}".format(method))
     url = "http://{}:{}{}".format(host, port, path)
-    request = urllib.request.Request(
-        url, method=method,
-        headers={"Host": host, "User-Agent": USER_AGENT})
-    try:
-        resp = OPENER.open(request, timeout=timeout)
-    except urllib.error.HTTPError as err:
-        resp = err
-    try:
-        body = resp.read(MAX_BODY).decode("utf-8", "replace")
-        headers = {k.lower(): v for k, v in resp.headers.items()}
-        return {"status": resp.getcode(), "headers": headers, "body": body}
-    finally:
-        resp.close()
+    headers = {"Host": host, "User-Agent": USER_AGENT}
+    if requests is not None:
+        return request_with_requests(url, method, headers, timeout)
+    return request_with_urllib(url, method, headers, timeout)
 
 
 def fetch(host, path, method, args):
