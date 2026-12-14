@@ -57,7 +57,7 @@ def to_float(value):
         return None
 
 
-def severity_from_score(score):
+def map_severity(score):
     """Map a 0-10 score onto the schema scale (CVSS qualitative bands)."""
     if score is None or score <= 0:
         return "info"
@@ -165,7 +165,7 @@ def parse_openvas(root):
         if text_of(result, "threat").lower() == "log":
             severity = "info"
         else:
-            severity = severity_from_score(score)
+            severity = map_severity(score)
         qod = to_float(tags.get("qod"))
         confidence = round(qod / 100, 2) if qod is not None \
             else OPENVAS_NO_QOD_CONFIDENCE
