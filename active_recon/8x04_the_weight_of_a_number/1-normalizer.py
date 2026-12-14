@@ -147,7 +147,7 @@ def parse_tags(text):
 
 
 def split_port(text):
-    """Turn '443/tcp' into (443, 'tcp') and 'general/tcp' into (None, 'tcp')."""
+    """Split '443/tcp' into (443, 'tcp'); no number gives None."""
     number, _, proto = text.partition("/")
     port = int(number) if number.isdigit() else None
     return port, proto or None
